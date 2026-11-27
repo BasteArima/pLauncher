@@ -5,6 +5,10 @@ The text of each GitHub release comes from `docs/releases/vX.Y.Z.md`.
 
 ## [Unreleased]
 
+### Added
+- Import an HTML copy of an F95zone thread from the game page to download the attachments
+  listed in the saved post.
+
 ### Fixed
 - F95zone imports formatted Overview paragraphs and can use publicly visible attachment links from
   the first post or its link preview when Latest Updates requires a login.

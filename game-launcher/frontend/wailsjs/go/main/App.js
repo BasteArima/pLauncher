@@ -190,6 +190,10 @@ export function IgnoreGames(arg1) {
   return window['go']['main']['App']['IgnoreGames'](arg1);
 }
 
+export function ImportF95Metadata(arg1, arg2) {
+  return window['go']['main']['App']['ImportF95Metadata'](arg1, arg2);
+}
+
 export function ImportLibrary(arg1) {
   return window['go']['main']['App']['ImportLibrary'](arg1);
 }

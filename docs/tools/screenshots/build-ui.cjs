@@ -114,6 +114,12 @@ const mock = `(function () {
       const g = games.find(g => g.id === id);
       Object.assign(g, { version: g.update_version || g.version, update_available: false, update_version: '', update_source: '', update_found_at: 0 });
     },
+    ImportF95Metadata: async (id) => {
+      await pause(controls.saveDelay);
+      const g = games.find(g => g.id === id);
+      Object.assign(g, { description: 'Description from the saved F95zone thread.', cover_path: 'covers/x01-wide.svg' });
+      return true;
+    },
   };
   Object.assign(impl, (${require('./launch-files-fixture.cjs').toString()})({ games, priv, params, saveGame: impl.UpdateGame }));
   Object.assign(impl, (${require('./smart-lists-fixture.cjs').toString()})({ games, collections, priv, params, impl }));

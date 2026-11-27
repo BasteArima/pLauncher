@@ -453,6 +453,27 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	if err != nil {
 		return err
 	}
+	a.applyParsedMetadata(targetGame, parsedData, url, folderVersion, isCollectionSource)
+
+	// Сохраняем обновленную игру обратно в БД.
+	if ctx.Err() != nil {
+		return nil
+	}
+	if isCollectionSource {
+		a.collectionMu.Lock()
+		defer a.collectionMu.Unlock()
+		if !a.pornolab.Valid(ctx) || a.collectionPrivate() {
+			return context.Canceled
+		}
+	}
+	if err := save(targetGame); err != nil {
+		return apperr.New("app.library_save", nil, "couldn't save game info: %w", err)
+	}
+	metadataSaved = true
+	return nil
+}
+
+func (a *App) applyParsedMetadata(targetGame, parsedData *models.Game, url string, folderVersion, isCollectionSource bool) {
 	// 4. Обновляем поля игры новыми данными
 	if parsedData.Title != "" {
 		targetGame.Title = parsedData.Title
@@ -504,23 +525,6 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	targetGame.UpdateVersion = ""
 	targetGame.UpdateSource = ""
 	targetGame.UpdateFoundAt = 0
-
-	// 6. Сохраняем обновленную игру обратно в БД
-	if ctx.Err() != nil {
-		return nil
-	}
-	if isCollectionSource {
-		a.collectionMu.Lock()
-		defer a.collectionMu.Unlock()
-		if !a.pornolab.Valid(ctx) || a.collectionPrivate() {
-			return context.Canceled
-		}
-	}
-	if err := save(targetGame); err != nil {
-		return apperr.New("app.library_save", nil, "couldn't save game info: %w", err)
-	}
-	metadataSaved = true
-	return nil
 }
 
 // upsertSource добавляет/обновляет ссылку игры на площадку и базовую версию.

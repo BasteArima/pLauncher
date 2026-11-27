@@ -176,6 +176,43 @@ func TestF95PublicImages(t *testing.T) {
 	}
 }
 
+func TestParseSavedF95(t *testing.T) {
+	const page = `<html><head>
+		<link rel="canonical" href="https://f95zone.to/threads/fictional-game.42/">
+		<meta property="og:image" content="https://f95zone.to/assets/images/logo.png">
+	</head><body>
+		<h1 class="p-title-value">Fictional Game [v1.0] [Studio]</h1>
+		<article class="message-body"><div class="bbWrapper">
+			<div><img class="bbImage lazyload" data-src="https://attachments.f95zone.to/2026/07/1_cover.png">
+			<b>Overview</b>:<br>A short description.</div>
+			<br><b>Thread Updated</b>: 2026-11-27
+			<a href="https://attachments.f95zone.to/2026/07/2_shot.png">
+				<img class="bbImage lazyload" data-src="https://attachments.f95zone.to/2026/07/thumb/2_shot.png">
+			</a>
+			<img class="bbImage" src="https://example.org/external.png">
+		</div></article>
+	</body></html>`
+	path := filepath.Join(t.TempDir(), "thread.html")
+	if err := os.WriteFile(path, []byte(page), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g, source, err := ParseSavedF95(context.Background(), path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source != "https://f95zone.to/threads/fictional-game.42/" || g.Title != "Fictional Game" ||
+		g.Description != "A short description." || g.CoverPath != "https://attachments.f95zone.to/2026/07/1_cover.png" ||
+		!slices.Equal(g.Images, []string{"https://attachments.f95zone.to/2026/07/2_shot.png"}) {
+		t.Fatalf("source=%q, game=%+v", source, g)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(page, "https://f95zone.to/threads/", "https://example.org/threads/", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ParseSavedF95(context.Background(), path, ""); err == nil {
+		t.Fatal("non-F95 canonical URL accepted")
+	}
+}
+
 // Требование входа в Latest Updates не должно ломать разбор первого поста.
 func TestF95LatestFailureKeepsText(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

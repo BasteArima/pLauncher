@@ -99,6 +99,8 @@ export function GetSupportedSources():Promise<Array<parser.Source>>;
 
 export function IgnoreGames(arg1:Array<string>):Promise<number>;
 
+export function ImportF95Metadata(arg1:string,arg2:string):Promise<boolean>;
+
 export function ImportLibrary(arg1:string):Promise<number>;
 
 export function IsConfigured():Promise<boolean>;

@@ -47,6 +47,31 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 		return nil, readErr(err)
 	}
 
+	game, coverURL, screenshotURLs := f95Document(doc, pageURL)
+
+	// Недостающие гостевые картинки пробуем взять из Latest Updates, когда сайт даёт доступ.
+	// Проверке обновлений картинки не нужны: лишних запросов не делаем.
+	if wantsImages(ctx, saveDir) && (coverURL == "" || len(screenshotURLs) == 0) {
+		if id := f95ThreadID(pageURL); id != 0 {
+			cover, screens, lerr := f95LatestImages(ctx, p.client, id, game.Title)
+			if lerr != nil {
+				fmt.Printf("F95: не удалось получить картинки темы %d: %v\n", id, lerr)
+			}
+			if coverURL == "" {
+				coverURL = cover
+			}
+			if len(screenshotURLs) == 0 {
+				screenshotURLs = screens
+			}
+		}
+	}
+
+	screenshotURLs = slices.DeleteFunc(screenshotURLs, func(shot string) bool { return shot == coverURL })
+	downloadInto(ctx, p.client, game, coverURL, screenshotURLs, saveDir, pageURL)
+	return game, nil
+}
+
+func f95Document(doc *goquery.Document, pageURL string) (*models.Game, string, []string) {
 	game := &models.Game{
 		Languages: []string{},
 	}
@@ -172,26 +197,7 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 		})
 	}
 
-	// 4. Недостающие гостевые картинки пробуем взять из Latest Updates, когда сайт даёт доступ.
-	// Проверке обновлений картинки не нужны: лишних запросов не делаем (их по одной на каждую игру F95).
-	if wantsImages(ctx, saveDir) && (coverURL == "" || len(screenshotURLs) == 0) {
-		if id := f95ThreadID(pageURL); id != 0 {
-			cover, screens, lerr := f95LatestImages(ctx, p.client, id, game.Title)
-			if lerr != nil {
-				fmt.Printf("F95: не удалось получить картинки темы %d: %v\n", id, lerr)
-			}
-			if coverURL == "" {
-				coverURL = cover
-			}
-			if len(screenshotURLs) == 0 {
-				screenshotURLs = screens
-			}
-		}
-	}
-
-	screenshotURLs = slices.DeleteFunc(screenshotURLs, func(shot string) bool { return shot == coverURL })
-	downloadInto(ctx, p.client, game, coverURL, screenshotURLs, saveDir, pageURL)
-	return game, nil
+	return game, coverURL, screenshotURLs
 }
 
 // f95Overview follows the rendered lines of the first post, including formatted paragraphs.

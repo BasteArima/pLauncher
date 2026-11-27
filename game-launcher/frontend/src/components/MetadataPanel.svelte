@@ -10,7 +10,7 @@
     import { collectionChoices, collectionError, isPornolab, releaseURL, forgetManual } from '../lib/collectionChoices.js';
     import { searchResults } from '../lib/smartLists.js';
     import { clickOutside, searchInputURL } from '../lib/util.js';
-    import { OpenURL, CheckGameUpdates, CheckSourceUpdate, ResolvePornolabCollection } from '../../wailsjs/go/main/App.js';
+    import { OpenURL, CheckGameUpdates, CheckSourceUpdate, ResolvePornolabCollection, ImportF95Metadata } from '../../wailsjs/go/main/App.js';
 
     export let game;
     export let supportedSources = [];
@@ -26,6 +26,7 @@
     let query = '';
     let showSources = false;
     let checking = false;
+    let importing = false;
     let choices = null, choiceURL = '', choosing = 0, resolving = false, choiceError = '';
     let alive = true, request = 0, cachedChoice = null;
     const current = ticket => alive && request === ticket && tab === 'link';
@@ -113,11 +114,26 @@
     }
 
     async function parse() {
-        if (!parseUrl.trim() || parsing || resolving || choosing) return;
+        if (!parseUrl.trim() || parsing || importing || resolving || choosing) return;
         const url = searchInputURL(parseUrl) || parseUrl.trim();
         if (isPornolab(url)) { await resolveLink(url, true); return; }
         const ticket = ++request;
         if (await onParse(url) && current(ticket)) parseUrl = '';
+    }
+
+    async function importF95() {
+        if (importing || parsing || resolving || choosing) return;
+        importing = true;
+        try {
+            if (await ImportF95Metadata(game.id, tr('meta.import_f95')) && alive) {
+                await onReload();
+                if (alive) showToast(tr('toast.meta_loaded'), 'success');
+            }
+        } catch (err) {
+            if (alive) showToast(tr('toast.meta_fail', { err }), 'error');
+        } finally {
+            importing = false;
+        }
     }
 
     async function runCheck(fn, url) {
@@ -197,10 +213,14 @@
         <input data-find-link type="text" bind:value={parseUrl} on:input={editLink} placeholder={$t("meta.url_ph")}
                on:keydown={(e) => { if (e.key === 'Enter') parse(); }}
                class="flex-1 min-w-0 bg-slate-950 border border-white/10 text-white rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 transition-all"/>
-        <button data-find-parse on:click={parse} disabled={parsing || resolving || !!choosing || !parseUrl} class="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+        <button data-find-parse on:click={parse} disabled={parsing || importing || resolving || !!choosing || !parseUrl} class="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             {parsing || resolving ? $t('meta.downloading') : prominent ? $t('meta.get_info') : $t('meta.update')}
         </button>
     </div>
+    <button data-import-f95 on:click={importF95} disabled={importing || parsing || resolving || !!choosing}
+            class="mt-3 text-sm text-slate-400 hover:text-white disabled:opacity-50">
+        {importing ? $t('meta.downloading') : $t('meta.import_f95')}
+    </button>
     {#if choiceError}<p data-collection-error role="alert" class="text-sm text-rose-300 mt-3">{$t('toast.error', { err: choiceError })}</p>{/if}
     {#if resolving}<p data-collection-loading class="text-sm text-slate-400 mt-4" aria-live="polite">{$t('meta.downloading')}</p>
     {:else if choices}<CollectionChoices candidates={choices.candidates || []} {choosing} onChoose={choose}/>{/if}
