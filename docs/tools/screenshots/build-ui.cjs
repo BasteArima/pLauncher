@@ -109,7 +109,10 @@ const mock = `(function () {
         const source = { 'f95zone.to': 'F95zone', 'pornolab.net': 'Pornolab', 'store.steampowered.com': 'Steam', 'vndb.org': 'VNDB' }[new URL(url).hostname];
         if (!source) throw '[parse.unsupported] unknown source or unsupported site';
         const g = games.find(g => g.id === id);
-        Object.assign(g, previewData(url), { cover_path: 'covers/x01-wide.svg',
+        const media = source === 'F95zone' && f95Status === 'guest'
+          ? { cover_path: g.cover_path, images: g.images }
+          : { cover_path: 'covers/x01-wide.svg' };
+        Object.assign(g, previewData(url), media, {
           sources: [{ source, url, last_version: '' }], primary_source: source });
       }
       const g = games.find(g => g.id === id);

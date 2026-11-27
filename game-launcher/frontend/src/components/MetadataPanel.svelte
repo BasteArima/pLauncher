@@ -46,7 +46,7 @@
         if (current(ticket)) { await tick(); if (current(ticket)) document.querySelector('[data-collection-results]')?.scrollIntoView({ block: 'center' }); }
     }
     export async function submitLink(url) {
-        parseUrl = url; tab = 'link'; await submit();
+        parseUrl = url; tab = 'link'; await parse();
     }
     async function resolveLink(url, refresh, forceChoice = false, err = '') {
         const ticket = ++request;
@@ -98,8 +98,8 @@
 
     $: activeSources = (game.sources || []).filter(s => s.url);
     $: f95URL = threadURL(parseUrl);
-    $: signInToImport = f95URL && f95Status === 'guest';
-    $: showF95 = f95Status && (f95URL || (!parseUrl.trim() && activeSources.some(s => s.source === 'F95zone')));
+    $: savedF95 = activeSources.find(s => s.source === 'F95zone');
+    $: sessionURL = parseUrl.trim() ? f95URL : threadURL(savedF95?.url || '');
 
     function threadURL(raw) {
         try {
@@ -129,15 +129,6 @@
     async function parseSearchLink(url) {
         parseUrl = url;
         tab = 'link';
-        await submit();
-    }
-
-    async function submit() {
-        const url = threadURL(parseUrl);
-        if (url && f95Status === 'guest') {
-            await changeF95Session(false, url);
-            return;
-        }
         await parse();
     }
 
@@ -156,9 +147,10 @@
         if (ok) parseUrl = '';
     }
 
-    async function changeF95Session(signOut = false, url = f95URL) {
+    async function changeF95Session(signOut = false) {
         if (f95Busy || parsing || resolving || choosing) return;
         const ticket = ++request;
+        const url = sessionURL, gameID = game.id;
         f95Busy = true;
         let signedIn = false;
         try {
@@ -170,9 +162,10 @@
         } finally {
             f95Busy = false;
         }
-        if (signedIn && current(ticket)) {
+        if (signedIn && current(ticket) && game.id === gameID && sessionURL === url) {
             f95Retry = false;
-            if (url && threadURL(parseUrl) === url) await parse();
+            parseUrl = url;
+            await parse();
         }
     }
 
@@ -249,16 +242,16 @@
     {/if}
     <div class:hidden={tab !== 'name'}><FindByName {game} {onPreview} bind:query active={tab === 'name'} onLink={parseSearchLink}/></div>
     <div class:hidden={tab !== 'link'}>
-    <div class="flex gap-3">
+    <div class="link-actions flex gap-3">
         <input data-find-link type="text" bind:value={parseUrl} on:input={editLink} placeholder={$t("meta.url_ph")}
-               on:keydown={(e) => { if (e.key === 'Enter') submit(); }}
+               on:keydown={(e) => { if (e.key === 'Enter') parse(); }}
                class="flex-1 min-w-0 bg-slate-950 border border-white/10 text-white rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 transition-all"/>
-        <button data-find-parse data-f95-sign-in={signInToImport ? '' : undefined} on:click={submit}
+        <button data-find-parse on:click={parse}
                 disabled={parsing || f95Busy || resolving || !!choosing || !parseUrl} class="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {parsing || resolving ? $t('meta.downloading') : signInToImport ? $t('meta.f95_sign_in_import') : prominent ? $t('meta.get_info') : $t('meta.update')}
+            {parsing || resolving ? $t('meta.downloading') : f95URL && f95Status === 'guest' ? $t('meta.f95_guest_import') : prominent ? $t('meta.get_info') : $t('meta.update')}
         </button>
     </div>
-    {#if showF95}
+    {#if f95Status && sessionURL}
         <div data-f95-session class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-white/10 bg-white/[.025] px-3 py-2.5">
             <Icon name={f95Status === 'connected' ? 'check' : 'lock'} size={16}
                   class={f95Status === 'connected' ? 'text-emerald-400' : 'text-indigo-300'}/>
@@ -272,10 +265,10 @@
                     <div class="text-xs text-slate-400">{$t('meta.f95_help')}</div>
                 {/if}
             </div>
-            {#if (f95Status === 'guest' && !signInToImport) || f95Retry}
+            {#if f95Status === 'guest' || f95Retry}
                 <button data-f95-sign-in on:click={() => changeF95Session()} disabled={f95Busy || parsing || resolving || !!choosing}
                         class="px-3 py-1.5 rounded-md bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30 text-sm font-medium disabled:opacity-50">
-                    {f95Retry ? $t('meta.f95_reconnect') : $t('meta.f95_sign_in')}
+                    {f95Retry ? $t('meta.f95_reconnect') : $t('meta.f95_sign_in_import')}
                 </button>
             {/if}
             {#if f95Status === 'connected'}
@@ -298,6 +291,9 @@
     .metadata-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
     .metadata-heading { min-width: 0; }
     .metadata-tabs button { white-space: nowrap; }
+    @container (max-width: 420px) {
+        .link-actions { flex-direction: column; gap: 8px; }
+    }
     /* Card width changes independently of the window when the detail columns wrap. */
     @container (max-width: 600px) {
         .metadata-header { gap: 8px; }
