@@ -14,8 +14,8 @@ import (
 )
 
 // Картинки F95 для гостя. Вложения первого поста гостю больше не показываются
-// («Log in or register to see attachments»), поэтому в HTML темы их нет. Те же обложка
-// и скриншоты есть в публичном JSON страницы «Latest Updates», которую сайт отдаёт без входа.
+// («Log in or register to see attachments»). Те же обложка и скриншоты есть в JSON
+// страницы «Latest Updates», когда сайт даёт к ней доступ.
 
 // f95LatestURL — переменная ради подмены в тестах.
 var f95LatestURL = "https://f95zone.to/sam/latest_alpha/latest_data.php"
@@ -89,6 +89,10 @@ func f95LatestSearch(ctx context.Context, client *http.Client, term string) ([]f
 		Data []f95LatestRow `json:"data"`
 	}
 	if err := json.Unmarshal(body.Msg, &msg); err != nil {
+		var message string
+		if json.Unmarshal(body.Msg, &message) == nil && message != "" {
+			return nil, readErr(fmt.Errorf("F95zone Latest Updates: %s", message))
+		}
 		return nil, readErr(fmt.Errorf("invalid latest updates response"))
 	}
 	return msg.Data, nil

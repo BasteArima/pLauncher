@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"game-launcher/internal/models"
 
 	"github.com/PuerkitoBio/goquery"
+	nethtml "golang.org/x/net/html"
 )
 
 // f95LanguageRe — поле "Language:" в теле первого поста.
@@ -68,23 +71,11 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 	// что распознаётся как движок.
 	game.Engine = f95DocumentEngine(doc)
 
-	// 2. УМНЫЙ парсинг описания через регулярное выражение
-	// Ищем текст внутри главного поста
-	htmlContent, err := doc.Find("article.message-body div.bbWrapper").First().Html()
-	if err == nil {
-		// Регулярка: ищет "Overview", берет текст после него и останавливается на следующем <b> или <div>
-		re := regexp.MustCompile(`(?is)<b>\s*Overview:?\s*</b>.*?<br[^>]*>\s*(.*?)\s*(?:<br[^>]*>\s*<b>|<div|$)`)
-		matches := re.FindStringSubmatch(htmlContent)
-
-		if len(matches) > 1 {
-			rawDesc := matches[1]
-			// Очищаем от HTML тегов (например ссылок или спойлеров, которые могли попасть)
-			rawDesc = stripHTMLTags(rawDesc)
-			// Расшифровываем HTML-сущности (например &amp; -> &)
-			game.Description = cleanText(html.UnescapeString(rawDesc))
-		} else {
-			game.Description = ""
-		}
+	post := doc.Find("article.message-body").First()
+	body := post.Find("div.bbWrapper").First()
+	htmlContent, _ := body.Html()
+	if len(body.Nodes) > 0 {
+		game.Description = f95Overview(body.Nodes[0])
 	}
 
 	// 2.1 Фолбэк версии: поле "Version:" в теле поста ("<b>Version</b>: 0.13").
@@ -112,7 +103,7 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 		game.Languages = detectLanguages(html.UnescapeString(stripHTMLTags(m[1])))
 	}
 	if len(game.Languages) == 0 {
-		game.Languages = detectLanguages(doc.Find("article.message-body div.bbWrapper").First().Text())
+		game.Languages = detectLanguages(body.Text())
 	}
 
 	// 2.6 Теги темы (видны и без входа)
@@ -125,26 +116,24 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 	// 3. Собираем ссылки на картинки (только из первого, главного поста)
 	var coverURL string
 	var screenshotURLs []string
+	origin := pageOrigin(pageURL, "https://f95zone.to")
 
-	doc.Find("article.message-body").First().Find("img.bbImage").Each(func(i int, s *goquery.Selection) {
+	post.Find("img.bbImage").Each(func(_ int, s *goquery.Selection) {
 		src := ""
 
 		// Логика поиска фулл-сайза
 		parent := s.Parent()
 		if parent.Is("a") {
-			if href, exists := parent.Attr("href"); exists && strings.HasPrefix(href, "http") {
-				src = href
+			href := parent.AttrOr("href", "")
+			if strings.HasPrefix(href, "http") || strings.HasPrefix(href, "//") || strings.HasPrefix(href, "/attachments/") {
+				src = f95ImageURL(href, origin)
 			}
 		}
 		if src == "" {
-			if dataSrc, exists := s.Attr("data-src"); exists && strings.HasPrefix(dataSrc, "http") {
-				src = dataSrc
-			}
+			src = f95ImageURL(s.AttrOr("data-src", ""), origin)
 		}
 		if src == "" {
-			if origSrc, exists := s.Attr("src"); exists && strings.HasPrefix(origSrc, "http") {
-				src = origSrc
-			}
+			src = f95ImageURL(s.AttrOr("src", ""), origin)
 		}
 
 		// Если нашли нормальную ссылку и это не смайлик
@@ -170,7 +159,20 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 		}
 	})
 
-	// 4. Гостю вложения первого поста не показывают — берём картинки из публичного JSON.
+	// Гостевая страница может содержать ссылку на обложку в Open Graph.
+	// Принимаем только вложение F95, иначе в карточку может попасть логотип сайта.
+	if coverURL == "" {
+		doc.Find("meta[property='og:image']").EachWithBreak(func(_ int, meta *goquery.Selection) bool {
+			candidate := f95ImageURL(meta.AttrOr("content", ""), origin)
+			if f95AttachmentURL(candidate) {
+				coverURL = candidate
+				return false
+			}
+			return true
+		})
+	}
+
+	// 4. Недостающие гостевые картинки пробуем взять из Latest Updates, когда сайт даёт доступ.
 	// Проверке обновлений картинки не нужны: лишних запросов не делаем (их по одной на каждую игру F95).
 	if wantsImages(ctx, saveDir) && (coverURL == "" || len(screenshotURLs) == 0) {
 		if id := f95ThreadID(pageURL); id != 0 {
@@ -187,8 +189,110 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 		}
 	}
 
+	screenshotURLs = slices.DeleteFunc(screenshotURLs, func(shot string) bool { return shot == coverURL })
 	downloadInto(ctx, p.client, game, coverURL, screenshotURLs, saveDir, pageURL)
 	return game, nil
+}
+
+// f95Overview follows the rendered lines of the first post, including formatted paragraphs.
+func f95Overview(body *nethtml.Node) string {
+	var text strings.Builder
+	var walk func(*nethtml.Node)
+	walk = func(node *nethtml.Node) {
+		if node.Type == nethtml.TextNode {
+			text.WriteString(strings.ReplaceAll(node.Data, "\n", " "))
+			return
+		}
+		if node.Type != nethtml.ElementNode {
+			return
+		}
+		switch node.Data {
+		case "br":
+			text.WriteByte('\n')
+			return
+		case "script", "style":
+			return
+		case "b", "strong":
+			label, _, _ := strings.Cut(goquery.NewDocumentFromNode(node).Text(), ":")
+			if strings.EqualFold(strings.TrimSpace(label), "Overview") {
+				text.WriteByte('\n')
+			}
+		}
+		for _, attr := range node.Attr {
+			if attr.Key == "class" {
+				classes := strings.Fields(attr.Val)
+				if slices.Contains(classes, "bbCodeBlock") || slices.Contains(classes, "bbMediaWrapper") {
+					return
+				}
+				break
+			}
+		}
+		switch node.Data {
+		case "div", "p", "ul", "ol", "li", "blockquote":
+			text.WriteByte('\n')
+			defer text.WriteByte('\n')
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(body)
+
+	var overview []string
+	started := false
+	for _, rawLine := range strings.Split(text.String(), "\n") {
+		line := cleanText(rawLine)
+		label, value, _ := strings.Cut(line, ":")
+		label = strings.ToLower(strings.TrimSpace(label))
+		if !started {
+			if label != "overview" {
+				continue
+			}
+			started = true
+			line = strings.TrimSpace(value)
+		} else if f95PostField(label) {
+			break
+		}
+		if line != "" {
+			overview = append(overview, line)
+		}
+	}
+	return strings.Join(overview, "\n")
+}
+
+func f95PostField(label string) bool {
+	label = strings.ReplaceAll(strings.ReplaceAll(label, " /", "/"), "/ ", "/")
+	switch label {
+	case "thread updated", "game updated", "release date", "developer", "developer/publisher",
+		"publisher", "censored", "censorship", "version", "os", "platform", "platforms",
+		"language", "languages", "genre", "tags", "installation", "changelog", "change log",
+		"downloads", "download", "screenshots", "developer notes", "system requirements",
+		"extras", "credits":
+		return true
+	}
+	return false
+}
+
+func f95ImageURL(src, origin string) string {
+	src = strings.TrimSpace(src)
+	if strings.HasPrefix(src, "/") || strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "http://") {
+		return absoluteURL(src, origin)
+	}
+	return ""
+}
+
+func f95AttachmentURL(src string) bool {
+	u, err := url.Parse(src)
+	if err != nil {
+		return false
+	}
+	switch u.Hostname() {
+	case "preview.f95zone.to", "attachments.f95zone.to":
+		return true
+	case "f95zone.to", "www.f95zone.to":
+		return strings.HasPrefix(u.Path, "/attachments/")
+	}
+	return false
 }
 
 // cleanText убирает лишние пробелы и переносы строк

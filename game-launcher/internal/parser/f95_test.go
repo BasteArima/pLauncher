@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -108,14 +109,81 @@ func TestF95GuestPageUsesLatestJSON(t *testing.T) {
 	}
 }
 
-// Ошибка JSON не должна ломать разбор текста игры
+func TestF95FormattedOverview(t *testing.T) {
+	const page = `<article class="message-body"><div class="bbWrapper">
+		<div class="bbCodeBlock"><b>Overview:</b> Quoted game</div>
+		<div><strong><span>Overview</span></strong>: An opening line.</div>
+		<div><p><b>Welcome to the studio!</b></p>A second paragraph &amp; a detail.</div>
+		<br><strong>Developer / Publisher:</strong> Studio
+		<br><strong>Downloads:</strong> Download links
+	</div></article><article class="message-body"><div class="bbWrapper">
+		<b>Overview:</b> Reply text.
+	</div></article>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, page)
+	}))
+	defer srv.Close()
+
+	p := &F95Parser{client: srv.Client()}
+	g, err := p.Parse(context.Background(), srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "An opening line.\nWelcome to the studio!\nA second paragraph & a detail."; g.Description != want {
+		t.Errorf("description = %q, want %q", g.Description, want)
+	}
+}
+
+func TestF95PublicImages(t *testing.T) {
+	for _, tc := range []struct {
+		name, page, cover string
+		shots             []string
+	}{
+		{
+			name: "first post",
+			page: `<article class="message-body"><div class="bbWrapper">
+				<a href="/attachments/cover.12/"><img class="bbImage" src="/uploads/thumb/cover.webp"></a>
+				<img class="bbImage" data-src="//cdn.example.org/shot.webp" src="data:image/gif;base64,placeholder">
+			</div></article>`,
+			cover: "/attachments/cover.12/",
+			shots: []string{"https://cdn.example.org/shot.webp"},
+		},
+		{
+			name: "social preview attachment",
+			page: `<meta property="og:image" content="https://f95zone.to/styles/logo.png">
+			       <meta property="og:image" content="//preview.f95zone.to/2026/11/42_cover.png">`,
+			cover: "https://preview.f95zone.to/2026/11/42_cover.png",
+		},
+		{
+			name: "site logo only",
+			page: `<meta property="og:image" content="https://f95zone.to/styles/logo.png">`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, tc.page)
+			}))
+			defer srv.Close()
+			p := &F95Parser{client: srv.Client()}
+			g, err := p.Parse(context.Background(), srv.URL, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := absoluteURL(tc.cover, srv.URL); g.CoverPath != want || !slices.Equal(g.Images, tc.shots) {
+				t.Errorf("cover = %q, shots = %v, want %q and %v", g.CoverPath, g.Images, want, tc.shots)
+			}
+		})
+	}
+}
+
+// Требование входа в Latest Updates не должно ломать разбор первого поста.
 func TestF95LatestFailureKeepsText(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/threads/") {
 			fmt.Fprint(w, f95GuestPage)
 			return
 		}
-		http.Error(w, "nope", http.StatusForbidden)
+		fmt.Fprint(w, `{"status":"error","msg":"You have to be logged in to see Latest Updates."}`)
 	}))
 	defer srv.Close()
 
@@ -128,8 +196,8 @@ func TestF95LatestFailureKeepsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Title != "Living with Chainsaw" || g.CoverPath != "" {
-		t.Errorf("title %q, cover %q", g.Title, g.CoverPath)
+	if g.Title != "Living with Chainsaw" || g.Description != "A story about a boy and a chainsaw." || g.CoverPath != "" {
+		t.Errorf("title %q, description %q, cover %q", g.Title, g.Description, g.CoverPath)
 	}
 }
 
