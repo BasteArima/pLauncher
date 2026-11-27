@@ -5,6 +5,8 @@ The text of each GitHub release comes from `docs/releases/vX.Y.Z.md`.
 
 ## [Unreleased]
 
+- Games can share one cover or use different artwork for wide and tall cards. Both covers appear before screenshots in the gallery.
+
 ## [1.4.0] - 2026-11-27
 
 ### Added

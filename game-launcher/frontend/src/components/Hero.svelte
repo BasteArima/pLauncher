@@ -1,7 +1,7 @@
 <script>
     // Баннер «Продолжить» на главной.
     import { t } from '../i18n.js';
-    import { mediaSrc, coverStyle, fmtPlaytime } from '../lib/util.js';
+    import { mediaSrc, cardCover, coverStyle, fmtPlaytime } from '../lib/util.js';
     import { coverBlur, blurCls } from '../lib/privacy.js';
     import Icon from './Icon.svelte';
 
@@ -27,8 +27,8 @@
 
     <div class="relative h-full flex items-center gap-5 px-6 py-4">
         {#if game.cover_path}
-            <img src={mediaSrc(game.cover_path)} alt={game.title}
-                 style={coverStyle(game)} on:error={(e) => e.target.style.display = 'none'}
+            <img src={mediaSrc(cardCover(game, 'tall'))} alt={game.title}
+                 style={coverStyle(game, 'tall')} on:error={(e) => e.target.style.display = 'none'}
                  class="hidden sm:block h-full aspect-[3/4] rounded-lg ring-1 ring-white/15 shadow-2xl shrink-0 transition duration-300 {blurCls($coverBlur, 'cover')}"/>
         {/if}
         <div class="min-w-0">

@@ -48,6 +48,42 @@ func TestPersonalFieldsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCoverPairSurvivesMigrationAndReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "games.db")
+	open := func() *SQLiteRepo {
+		r, err := NewSQLiteRepo(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	repo := open()
+	save := func(g *models.Game) {
+		if err := repo.SaveGame(context.Background(), g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(&models.Game{ID: "cover", Title: "Art", FolderPath: "art", CoverPath: "covers/shared.jpg"})
+	if _, err := repo.db.Exec("ALTER TABLE games DROP COLUMN cover_path_tall"); err != nil {
+		t.Fatal(err)
+	}
+	repo.Close()
+	repo = open()
+	g := mustGet(t, repo, "cover")
+	if g.CoverPath != "covers/shared.jpg" || g.CoverPathTall != "" {
+		t.Fatalf("legacy cover: %+v", g)
+	}
+	g.CoverPathTall = "covers/portrait.png"
+	save(g)
+	repo.Close()
+	repo = open()
+	defer repo.Close()
+	g = mustGet(t, repo, "cover")
+	if g.CoverPath != "covers/shared.jpg" || g.CoverPathTall != "covers/portrait.png" {
+		t.Fatalf("reopened covers: %+v", g)
+	}
+}
+
 func mustGet(t *testing.T, repo *SQLiteRepo, id string) *models.Game {
 	t.Helper()
 	games, err := repo.GetAllGames(context.Background())

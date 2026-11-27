@@ -1,6 +1,6 @@
 <script>
     import { t } from '../i18n.js';
-    import { mediaSrc, coverStyle } from '../lib/util.js';
+    import { mediaSrc, cardCover, coverStyle } from '../lib/util.js';
     import { coverBlur, blurCls } from '../lib/privacy.js';
     import { statusInfo } from '../lib/status.js';
     import { hotkeys, hotkeyIs, withHotkey } from '../lib/hotkeys.js';
@@ -12,7 +12,7 @@
     export let onDrag = null;        // (game) => ... при начале перетаскивания
     export let onContext = null;     // (game, event) => ... ПКМ
 
-    $: cover = mediaSrc(game.cover_path);
+    $: cover = mediaSrc(cardCover(game, $cardShape));
     $: coverCss = coverStyle(game, $cardShape);
     // Тип файла запуска для бейджа: EXE, HTML, BAT, JAR…
     $: launchName = (game.exec_path || '').split(/[\\/]/).pop();

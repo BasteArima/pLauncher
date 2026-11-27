@@ -26,6 +26,7 @@ type Game struct {
 	Author         string       `json:"author"`          // Разработчик/издатель
 	Engine         string       `json:"engine"`          // Движок (Ren'Py, Unity, RPG Maker и т.п.)
 	Languages      []string     `json:"languages"`       // Поддерживаемые языки
+	CoverPathTall  string       `json:"cover_path_tall"` // Optional portrait artwork; cover_path is shared until set.
 	CoverPath      string       `json:"cover_path"`      // Локальный путь к обложке
 	CoverFit       string       `json:"cover_fit"`       // object-fit обложки: cover|contain|fill (пусто = cover)
 	CoverPos       string       `json:"cover_pos"`       // object-position обложки, напр. "50% 20%" (пусто = центр)

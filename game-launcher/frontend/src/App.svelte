@@ -41,7 +41,7 @@
     import { OnFileDrop, OnFileDropOff, EventsOn } from '../wailsjs/runtime/runtime';
     import { t, tr, setLang, addLocales, availableLangs, initialLang, langStore } from './i18n.js';
     import { showToast, askConfirm, isConfirmOpen } from './lib/ui.js';
-    import { sortGames, lsGet, lsSet, lsJSON } from './lib/util.js';
+    import { gameMedia, sortGames, lsGet, lsSet, lsJSON } from './lib/util.js';
     import { loadShelves, buildShelf, renderShelves, buildCol } from './lib/shelves.js';
     import { isEditableTarget, inputCtxItems } from './lib/inputMenu.js';
     import { discreet, blurMode } from './lib/privacy.js';
@@ -165,7 +165,7 @@
     let lightboxIndex = null;            // null — закрыто
     // Картинки страницы игры: обложка первой, затем скриншоты (тот же порядок, что в ленте)
     $: galleryGame = gameInfoPreview ? gameInfoPreview.game : selectedGame;
-    $: gallery = galleryGame ? [...(galleryGame.cover_path ? [galleryGame.cover_path] : []), ...(galleryGame.images || [])] : [];
+    $: gallery = gameMedia(galleryGame).map(item => item.src);
     let ctx = null;                      // {x, y, items} — контекстное меню
 
     // --- Приватность: PIN-блокировка, паника, скрытые коллекции ---
@@ -626,9 +626,10 @@
                 : await PreviewGameInfo(hit.url);
             if (ticket !== infoRequest || locked || selectedGame?.id !== original.id || !metadata || (hit.isCurrent && !hit.isCurrent())) return;
             const merged = { ...original };
-            for (const key of ['title', 'version', 'description', 'author', 'engine', 'cover_path']) {
+            for (const key of ['title', 'version', 'description', 'author', 'engine']) {
                 if (metadata[key]) merged[key] = metadata[key];
             }
+            if (!original.cover_path_tall && metadata.cover_path) merged.cover_path = metadata.cover_path;
             for (const key of ['images', 'languages']) if (metadata[key]?.length) merged[key] = metadata[key];
             merged.tags = [...(original.tags || [])];
             const tagKeys = new Set(merged.tags.map(tag => tag.toLowerCase()));

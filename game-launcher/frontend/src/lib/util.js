@@ -15,6 +15,19 @@ export function mediaSrc(p) {
     return p ? `/media/${p.replaceAll('\\', '/')}` : '';
 }
 
+export function cardCover(game, shape) {
+    return (shape === 'tall' && game.cover_path_tall) || game.cover_path;
+}
+
+export function gameMedia(game) {
+    if (!game) return [];
+    const media = [];
+    if (game.cover_path) media.push({ src: game.cover_path, cover: game.cover_path_tall ? 'cover.wide' : 'detail.cover' });
+    if (game.cover_path_tall) media.push({ src: game.cover_path_tall, cover: 'cover.tall' });
+    for (const [shot, src] of (game.images || []).entries()) media.push({ src, shot });
+    return media;
+}
+
 // CSS object-fit/object-position обложки игры
 // Кадрирование обложки в карточках: режим (cover/contain/fill), точка фокуса и приближение.
 // Зум — scale с центром в точке фокуса, так что увеличивается именно выбранная часть картинки.

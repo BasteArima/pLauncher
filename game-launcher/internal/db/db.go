@@ -131,6 +131,7 @@ func (r *SQLiteRepo) initSchema() error {
 	r.db.Exec(`ALTER TABLE games ADD COLUMN rating INTEGER DEFAULT 0;`)
 	r.db.Exec(`ALTER TABLE games ADD COLUMN notes TEXT DEFAULT '';`)
 	r.db.Exec(`ALTER TABLE games ADD COLUMN cover_zoom REAL DEFAULT 0;`)
+	r.db.Exec(`ALTER TABLE games ADD COLUMN cover_path_tall TEXT DEFAULT '';`)
 	r.db.Exec(`ALTER TABLE games ADD COLUMN cover_pos_tall TEXT DEFAULT '';`)
 	r.db.Exec(`ALTER TABLE games ADD COLUMN cover_zoom_tall REAL DEFAULT 0;`)
 
@@ -157,7 +158,7 @@ func scanGames(rows *sql.Rows) ([]*models.Game, error) {
 			&g.Author, &g.Engine,
 			&sourcesJSON, &g.PrimarySource, &updateAvailable, &g.UpdateVersion, &g.UpdateSource, &g.LastCheckedAt,
 			&g.SizeBytes, &g.SizeCheckedAt,
-			&g.Status, &g.Rating, &g.Notes, &g.CoverZoom, &g.CoverPosTall, &g.CoverZoomTall, &g.NotesUpdatedAt, &g.UpdateFoundAt, &g.ExecLabel, &launchFilesJSON,
+			&g.Status, &g.Rating, &g.Notes, &g.CoverZoom, &g.CoverPosTall, &g.CoverZoomTall, &g.NotesUpdatedAt, &g.UpdateFoundAt, &g.ExecLabel, &launchFilesJSON, &g.CoverPathTall,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("row read error: %w", err)
@@ -182,7 +183,7 @@ func scanGames(rows *sql.Rows) ([]*models.Game, error) {
 }
 
 // gameColumns — единый список колонок для SELECT (порядок важен для scanGames).
-const gameColumns = `id, title, description, version, languages, cover_path, images, tags, exec_path, folder_path, favorite, time_played, added_at, last_launched_at, cover_fit, cover_pos, author, engine, sources, primary_source, update_available, update_version, update_source, last_checked_at, size_bytes, size_checked_at, COALESCE(status, ''), COALESCE(rating, 0), COALESCE(notes, ''), COALESCE(cover_zoom, 0), COALESCE(cover_pos_tall, ''), COALESCE(cover_zoom_tall, 0), COALESCE(notes_updated_at, 0), COALESCE(update_found_at, 0), COALESCE(exec_label, ''), COALESCE(launch_files, '[]')`
+const gameColumns = `id, title, description, version, languages, cover_path, images, tags, exec_path, folder_path, favorite, time_played, added_at, last_launched_at, cover_fit, cover_pos, author, engine, sources, primary_source, update_available, update_version, update_source, last_checked_at, size_bytes, size_checked_at, COALESCE(status, ''), COALESCE(rating, 0), COALESCE(notes, ''), COALESCE(cover_zoom, 0), COALESCE(cover_pos_tall, ''), COALESCE(cover_zoom_tall, 0), COALESCE(notes_updated_at, 0), COALESCE(update_found_at, 0), COALESCE(exec_label, ''), COALESCE(launch_files, '[]'), COALESCE(cover_path_tall, '')`
 
 // SaveGame добавляет новую игру или обновляет существующую (UPSERT)
 func (r *SQLiteRepo) SaveGame(ctx context.Context, g *models.Game) error {
@@ -256,14 +257,15 @@ func saveGame(ctx context.Context, writer gameWriter, g *models.Game) error {
 
 	// Дату заметки определяем атомарно по сохранённому тексту, игнорируя старую дату из UI.
 	query := `
-	INSERT INTO games (id, title, description, version, languages, cover_path, images, tags, exec_path, folder_path, favorite, time_played, added_at, last_launched_at, cover_fit, cover_pos, author, engine, sources, primary_source, update_available, update_version, update_source, last_checked_at, size_bytes, size_checked_at, status, rating, notes, cover_zoom, cover_pos_tall, cover_zoom_tall, notes_updated_at, update_found_at, exec_label, launch_files)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = '' THEN 0 ELSE COALESCE(NULLIF(?, 0), unixepoch()) END, ?, ?, ?)
+	INSERT INTO games (id, title, description, version, languages, cover_path, images, tags, exec_path, folder_path, favorite, time_played, added_at, last_launched_at, cover_fit, cover_pos, author, engine, sources, primary_source, update_available, update_version, update_source, last_checked_at, size_bytes, size_checked_at, status, rating, notes, cover_zoom, cover_pos_tall, cover_zoom_tall, notes_updated_at, update_found_at, exec_label, launch_files, cover_path_tall)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = '' THEN 0 ELSE COALESCE(NULLIF(?, 0), unixepoch()) END, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		title=excluded.title,
 		description=excluded.description,
 		version=excluded.version,
 		languages=excluded.languages,
 		cover_path=excluded.cover_path,
+		cover_path_tall=excluded.cover_path_tall,
 		images=excluded.images,
 		tags=excluded.tags,
 		exec_path=excluded.exec_path,
@@ -301,7 +303,7 @@ func saveGame(ctx context.Context, writer gameWriter, g *models.Game) error {
 		g.Author, g.Engine,
 		string(sourcesJSON), g.PrimarySource, updateAvailable, g.UpdateVersion, g.UpdateSource, g.LastCheckedAt,
 		g.SizeBytes, g.SizeCheckedAt,
-		g.Status, g.Rating, g.Notes, g.CoverZoom, g.CoverPosTall, g.CoverZoomTall, g.Notes, g.NotesUpdatedAt, g.UpdateFoundAt, g.ExecLabel, string(launchJSON),
+		g.Status, g.Rating, g.Notes, g.CoverZoom, g.CoverPosTall, g.CoverZoomTall, g.Notes, g.NotesUpdatedAt, g.UpdateFoundAt, g.ExecLabel, string(launchJSON), g.CoverPathTall,
 	)
 
 	if err != nil {

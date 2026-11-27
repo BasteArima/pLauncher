@@ -4,9 +4,10 @@
     // Слева: картинки (обложка отдельно, скриншоты — порядок перетаскиванием), блок «Обложка»
     // с живыми превью карточек (тянуть — сдвиг, колесо — зум) и ползунками, описание и теги.
     // Справа: название, автор, движок, версия, языки, файл запуска, ссылки на сайты (★ — для обновлений).
+    import { onDestroy } from 'svelte';
     import { t, tr } from '../i18n.js';
     import { showToast, askConfirm } from '../lib/ui.js';
-    import { mediaSrc, coverStyle, coverPosXY, coverZoom, COVER_ZOOM_MAX } from '../lib/util.js';
+    import { mediaSrc, cardCover, coverStyle, coverPosXY, coverZoom, COVER_ZOOM_MAX } from '../lib/util.js';
     import Icon from './Icon.svelte';
     import { hotkeys, hkLabel } from '../lib/hotkeys.js';
     import LaunchFilesEditor from './LaunchFilesEditor.svelte';
@@ -24,25 +25,63 @@
     let sel = game.cover_path ? 'cover' : (game.images || []).length ? 0 : 'cover';
     $: images = game.images || [];
     $: if (sel !== 'cover' && sel >= images.length) sel = images.length ? images.length - 1 : 'cover';
-    $: shown = sel === 'cover' ? game.cover_path : images[sel];
+    let active = 'wide', choosingCover = false, alive = true;
+    onDestroy(() => { alive = false; });
+    $: split = !!game.cover_path_tall;
+    $: coverLabel = split ? (active === 'tall' ? 'cover.tall' : 'cover.wide') : 'cover.shared';
+    $: shown = sel === 'cover' ? cardCover(game, active) : images[sel];
 
-    // --- Обложка ---
-    async function selectCover() {
+    function assignCover(path, shape, separate) {
+        if (separate) {
+            detachTall();
+            if (shape === 'wide') {
+                game.cover_path_tall = game.cover_path;
+                game.cover_pos = ''; game.cover_zoom = 0;
+            } else {
+                game.cover_pos_tall = '50% 20%'; game.cover_zoom_tall = 1;
+            }
+        }
+        if (shape === 'tall' && (separate || game.cover_path_tall)) game.cover_path_tall = path;
+        else game.cover_path = path;
+        if (game.cover_path_tall === game.cover_path) game.cover_path_tall = '';
+        active = shape; sel = 'cover';
+    }
+    async function selectCover(separate = false) {
+        if (choosingCover) return;
+        const shape = active;
+        choosingCover = true;
         try {
             const path = await SelectCoverImage();
-            if (path) { game.cover_path = await CopyCoverToData(game.id, path); sel = 'cover'; }
-        } catch (err) { showToast(tr('toast.cover_fail', { err }), 'error'); }
+            if (!path || !alive) return;
+            const copy = await CopyCoverToData(game.id, path);
+            if (alive && copy) assignCover(copy, shape, separate);
+        } catch (err) { if (alive) showToast(tr('toast.cover_fail', { err }), 'error'); }
+        finally { choosingCover = false; }
     }
     async function removeCover() {
-        const ok = await askConfirm({ title: tr('dlg.remove_cover_title'), confirmText: tr('btn.delete'), danger: true });
-        if (ok) game.cover_path = '';
+        const ok = await askConfirm({
+            title: split ? tr(coverLabel) + ' · ' + tr('cover.remove') : tr('dlg.remove_cover_title'),
+            message: split ? tr('cover.remaining') : '', confirmText: tr('btn.delete'), danger: true
+        });
+        if (!ok || !alive) return;
+        if (split) {
+            if (active === 'wide') {
+                game.cover_path = game.cover_path_tall;
+                if (game.cover_pos_tall) {
+                    game.cover_pos = game.cover_pos_tall; game.cover_zoom = game.cover_zoom_tall;
+                }
+            }
+            game.cover_path_tall = '';
+            tallLikeWide();
+        } else {
+            game.cover_path = '';
+            resetCover();
+        }
+        sel = game.cover_path || !images.length ? 'cover' : 0;
     }
-    function useAsCover(path) { game.cover_path = path; sel = 'cover'; }
-
     $: fit = game.cover_fit || 'cover';
     // Кадровка у широкой и вертикальной карточки независимая. active — какую сейчас правят
     // ползунки (выбирается кнопками или просто касанием превью).
-    let active = 'wide';
     $: pos = coverPosXY(game, active);
     $: zoom = coverZoom(game, active);
     $: tallOwn = !!game.cover_pos_tall;
@@ -191,31 +230,35 @@
                         <img src={mediaSrc(shown)} alt="" on:error={(e) => e.target.style.display = 'none'} class="absolute inset-0 w-full h-full object-contain animate-fade-in"/>
                     {/key}
                     {#if sel === 'cover'}
-                        <span class="absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-full text-xs font-semibold text-white bg-indigo-500">{$t('edit.cover')}</span>
+                        <span class="absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-full text-xs font-semibold text-white bg-indigo-500">{$t(coverLabel)}</span>
                         <button on:click={scrollToCover} class="absolute right-3.5 bottom-3.5 {glassBtn}">{$t('edit.cover_settings')} ↓</button>
                     {:else}
                         <span class="absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-full text-xs text-slate-100 bg-slate-950/75">{$t('detail.screenshots')} · {sel + 1} / {images.length}</span>
                         <div class="absolute right-3.5 bottom-3.5 flex gap-2">
-                            <button on:click={() => useAsCover(images[sel])} class={glassBtn}>★ {$t('edit.use_as_cover')}</button>
+                            <button on:click={() => assignCover(images[sel], active, false)} class={glassBtn}>{$t('edit.use_as_cover')}{split ? ' · ' + $t(coverLabel) : ''}</button>
                             <button on:click={() => removeScreenshot(sel)} class="{glassBtn} !text-rose-200">{$t('cover.remove')}</button>
                         </div>
                     {/if}
                 {:else}
                     <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-500">
                         <Icon name="image" size={48} class="text-slate-600"/>
-                        <button on:click={selectCover} class="h-9 px-4 rounded-lg text-sm font-semibold text-indigo-200 border border-indigo-500/60 hover:bg-indigo-950">{$t('cover.add')}</button>
+                        <button on:click={() => selectCover()} class="h-9 px-4 rounded-lg text-sm font-semibold text-indigo-200 border border-indigo-500/60 hover:bg-indigo-950">{$t('cover.add')}</button>
                     </div>
                 {/if}
             </div>
             <div class="flex gap-2 items-center overflow-x-auto pb-1">
                 <!-- Обложка отдельно от скриншотов -->
                 {#if game.cover_path}
-                    <button on:click={() => sel = 'cover'} class={thumbCls(sel === 'cover')} title={$t('edit.cover')}>
-                        <img src={mediaSrc(game.cover_path)} alt="" class="w-full h-full object-cover"/>
-                        <span class="absolute left-1.5 top-1.5 px-1.5 rounded text-[10px] font-semibold text-white bg-indigo-500">{$t('edit.cover')}</span>
-                    </button>
+                    {#each (split ? ['wide', 'tall'] : ['shared']) as shape}
+                        {@const label = shape === 'shared' ? 'detail.cover' : 'cover.' + shape}
+                        <button on:click={() => { if (split) active = shape; sel = 'cover'; }}
+                                class={thumbCls(sel === 'cover' && (!split || active === shape))} title={$t(label)}>
+                            <img src={mediaSrc(cardCover(game, shape))} alt="" class="w-full h-full object-cover"/>
+                            <span class="absolute left-1.5 top-1.5 px-1.5 rounded text-[10px] font-semibold text-white bg-indigo-500">{$t(label)}</span>
+                        </button>
+                    {/each}
                 {:else}
-                    <button on:click={selectCover} class="shrink-0 w-28 aspect-video rounded-lg border border-dashed border-indigo-500/50 text-xs text-indigo-200 hover:bg-indigo-950">{$t('cover.add')}</button>
+                    <button on:click={() => selectCover()} class="shrink-0 w-28 aspect-video rounded-lg border border-dashed border-indigo-500/50 text-xs text-indigo-200 hover:bg-indigo-950">{$t('cover.add')}</button>
                 {/if}
                 <span class="w-px h-10 bg-white/10 mx-1 shrink-0"></span>
                 {#each images as img, i (img)}
@@ -247,19 +290,12 @@
                 </div>
 
                 <div class="flex gap-5 items-start flex-wrap">
-                    <div class="w-28 flex flex-col gap-2">
-                        <div class="relative w-full aspect-[2/3] rounded-lg overflow-hidden bg-slate-950 border border-white/10">
-                            <img src={mediaSrc(game.cover_path)} alt="" class="absolute inset-0 w-full h-full object-contain"/>
-                        </div>
-                        <button on:click={selectCover} class="h-8 rounded-md text-xs text-slate-100 bg-slate-800 border border-white/10 hover:bg-slate-700">{$t('edit.replace')}</button>
-                        <button on:click={removeCover} class="h-8 rounded-md text-xs text-rose-200 border border-rose-800/60 hover:bg-rose-950/50">{$t('cover.remove')}</button>
-                    </div>
                     {#each [['aspect-video w-72', 'edit.wide_card', 'wide'], ['aspect-[3/4] w-36', 'edit.tall_card', 'tall']] as pv}
                         <div class="flex flex-col gap-1.5">
                             <!-- Как в библиотеке: тянуть — сдвинуть, колесо — приблизить; выделена та, что правят ползунки -->
                             <div class="relative {pv[0]} rounded-xl overflow-hidden bg-slate-950 select-none {active === pv[2] ? 'ring-2 ring-indigo-400' : 'ring-1 ring-white/10 hover:ring-white/30'} {fit === 'fill' ? 'cursor-pointer' : dragging ? 'cursor-grabbing' : 'cursor-grab'}"
                                  on:mousedown={(e) => dragStart(e, pv[2])} on:wheel|preventDefault|nonpassive={(e) => wheel(e, pv[2])} role="img" aria-label={$t(pv[1])}>
-                                <img src={mediaSrc(game.cover_path)} alt="" draggable="false" style={coverStyle(game, pv[2])} class="absolute inset-0 w-full h-full pointer-events-none"/>
+                                <img src={mediaSrc(cardCover(game, pv[2]))} alt="" draggable="false" style={coverStyle(game, pv[2])} class="absolute inset-0 w-full h-full pointer-events-none"/>
                             </div>
                             <span class="text-xs {active === pv[2] ? 'text-indigo-300' : 'text-slate-500'}">{$t(pv[1])}</span>
                         </div>
@@ -269,12 +305,28 @@
                 <!-- Какую карточку правят ползунки -->
                 <div class="flex items-center gap-3 flex-wrap">
                     <div class="flex gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-white/10" role="group" aria-label={$t('edit.cover')}>
-                        <button on:click={() => active = 'wide'} class={segBtn(active === 'wide')}>{$t('edit.wide_card')}</button>
-                        <button on:click={() => active = 'tall'} class={segBtn(active === 'tall')}>{$t('edit.tall_card')}</button>
+                        <button data-cover-shape on:click={() => active = 'wide'} class={segBtn(active === 'wide')}>{$t('edit.wide_card')}</button>
+                        <button data-cover-shape on:click={() => active = 'tall'} class={segBtn(active === 'tall')}>{$t('edit.tall_card')}</button>
                     </div>
                     {#if active === 'tall' && tallOwn}
                         <button on:click={tallLikeWide} class="h-7 px-2.5 rounded-md text-xs text-slate-400 hover:text-white">{$t('edit.tall_same')}</button>
                     {/if}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 border-y border-white/10 py-3">
+                    <span class="text-sm font-medium text-slate-200 mr-auto">{$t(coverLabel)}</span>
+                    {#if !split}
+                        <button data-cover-separate on:click={() => selectCover(true)} disabled={choosingCover}
+                                class="px-3 py-2 rounded-lg bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30 text-xs font-semibold">
+                            {$t(active === 'tall' ? 'cover.add_tall' : 'cover.add_wide')}
+                        </button>
+                    {/if}
+                    <button data-cover-replace on:click={() => selectCover()} disabled={choosingCover}
+                            class="px-3 py-2 rounded-lg bg-slate-800 border border-white/10 text-xs text-slate-100 hover:bg-slate-700">
+                        {$t(split ? 'edit.replace' : 'cover.replace_shared')}
+                    </button>
+                    <button data-cover-remove on:click={removeCover} disabled={choosingCover}
+                            class="px-3 py-2 rounded-lg border border-rose-800/60 text-xs text-rose-200 hover:bg-rose-950/50">{$t('cover.remove')}</button>
                 </div>
 
                 <div class="grid grid-cols-[104px_minmax(0,1fr)_52px] gap-x-3 gap-y-2.5 items-center max-w-xl">

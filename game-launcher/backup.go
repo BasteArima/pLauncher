@@ -268,6 +268,9 @@ func prepareImportedDB(path string) (int, error) {
 		if p := portableMediaPath(g.CoverPath); p != g.CoverPath {
 			g.CoverPath, changed = p, true
 		}
+		if p := portableMediaPath(g.CoverPathTall); p != g.CoverPathTall {
+			g.CoverPathTall, changed = p, true
+		}
 		for i, img := range g.Images {
 			if p := portableMediaPath(img); p != img {
 				g.Images[i], changed = p, true

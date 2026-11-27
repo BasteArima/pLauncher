@@ -386,6 +386,7 @@ export namespace models {
 	    author: string;
 	    engine: string;
 	    languages: string[];
+	    cover_path_tall: string;
 	    cover_path: string;
 	    cover_fit: string;
 	    cover_pos: string;
@@ -431,6 +432,7 @@ export namespace models {
 	        this.author = source["author"];
 	        this.engine = source["engine"];
 	        this.languages = source["languages"];
+	        this.cover_path_tall = source["cover_path_tall"];
 	        this.cover_path = source["cover_path"];
 	        this.cover_fit = source["cover_fit"];
 	        this.cover_pos = source["cover_pos"];

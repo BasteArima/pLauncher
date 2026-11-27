@@ -334,6 +334,7 @@ func (a *App) normalizeGames(games []*models.Game) []*models.Game {
 		workers.Go(func() {
 			for g := range jobs {
 				g.CoverPath = a.mediaRel(g.CoverPath)
+				g.CoverPathTall = a.mediaRel(g.CoverPathTall)
 				for i, img := range g.Images {
 					g.Images[i] = a.mediaRel(img)
 				}
@@ -436,8 +437,11 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	}
 	// Isolate authenticated and collection downloads until the library write succeeds.
 	ownedMedia, metadataSaved := false, false
-	if (isCollectionSource || useF95Session) && saveDir == "" {
-		prefix := "collection-"
+	if (isCollectionSource || useF95Session || targetGame.CoverPathTall != "") && saveDir == "" {
+		prefix := "metadata-"
+		if isCollectionSource {
+			prefix = "collection-"
+		}
 		if useF95Session {
 			prefix = "f95-"
 		}
@@ -510,7 +514,7 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	if parsedData.Engine != "" {
 		targetGame.Engine = parsedData.Engine
 	}
-	if parsedData.CoverPath != "" {
+	if parsedData.CoverPath != "" && targetGame.CoverPathTall == "" {
 		targetGame.CoverPath = a.mediaRel(parsedData.CoverPath)
 	}
 	if len(parsedData.Images) > 0 {

@@ -7,7 +7,7 @@
     import { fileKey, fileName, fileLabel, launchFiles } from '../lib/launchFiles.js';
     import { t, tr, langStore } from '../i18n.js';
     import { showToast } from '../lib/ui.js';
-    import { mediaSrc, fmtPlaytime, fmtSize, copyText, lsJSON, lsSet } from '../lib/util.js';
+    import { gameMedia, mediaSrc, fmtPlaytime, fmtSize, copyText, lsJSON, lsSet } from '../lib/util.js';
     import { LaunchGameFile, GetLaunchFileAvailability, OpenFolder, OpenURL, UpdateGame, UpdateGameMetadata, RecalcGameSize } from '../../wailsjs/go/main/App.js';
     import Icon from './Icon.svelte';
     import MetadataPanel from './MetadataPanel.svelte';
@@ -53,10 +53,7 @@
     const copy = (text, label) => copyText(text, label, showToast);
 
     // --- Медиа: обложка + скриншоты в одной ленте; выбранное показывается крупно ---
-    $: media = [
-        ...(displayGame.cover_path ? [{ src: displayGame.cover_path, cover: true }] : []),
-        ...(displayGame.images || []).map((src, i) => ({ src, shot: i })),
-    ];
+    $: media = gameMedia(displayGame);
     let mediaIndex = 0;
     let shownId = '';
     let shownPreview = null;
@@ -259,7 +256,8 @@
             {#if media.length > 1}
                 <div class="flex gap-2 mt-3 overflow-x-auto pb-1">
                     {#each media as m, i}
-                        <button on:click={() => mediaIndex = i} title={m.cover ? $t('detail.cover') : $t('detail.screenshots')}
+                        {#if !m.cover && media[i-1]?.cover}<span aria-hidden="true" class="w-px self-stretch my-1 mx-1 bg-white/15 shrink-0"></span>{/if}
+                        <button on:click={() => mediaIndex = i} title={$t(m.cover || 'detail.screenshots')}
                                 class="group relative shrink-0 w-28 aspect-video rounded-lg overflow-hidden bg-slate-900 transition {i === mediaIndex ? 'ring-2 ring-indigo-400' : 'ring-1 ring-white/10 opacity-70 hover:opacity-100'}">
                             <img src={mediaSrc(m.src)} alt="" loading="lazy" on:error={(e) => e.target.style.display = 'none'}
                                  class="w-full h-full object-cover {blurCls($coverBlur, 'icon')}"/>

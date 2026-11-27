@@ -37,11 +37,13 @@ func TestBackupRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkfile(t, filepath.Join(srcDir, "covers", "g1", "cover.jpg"))
+	mkfile(t, filepath.Join(srcDir, "covers", "g1", "tall.png"))
 	g := &models.Game{
 		Sources: []models.GameSource{{Source: "Pornolab", URL: "https://pornolab.net/?t=1#game=2", SelectedTitle: "Original section title", LastVersion: "1.0"}},
 		ID:      "g1", Title: "Test Game", FolderPath: `D:\Games\Test`,
-		CoverPath: filepath.Join(srcDir, "covers", "g1", "cover.jpg"),
-		Images:    []string{}, Languages: []string{}, Tags: []string{"vn"},
+		CoverPath:     filepath.Join(srcDir, "covers", "g1", "cover.jpg"),
+		CoverPathTall: filepath.Join(srcDir, "covers", "g1", "tall.png"),
+		Images:        []string{}, Languages: []string{}, Tags: []string{"vn"},
 	}
 	if err := src.repo.SaveGame(ctx, g); err != nil {
 		t.Fatal(err)
@@ -84,6 +86,12 @@ func TestBackupRoundTrip(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dstDir, "covers", "g1", "cover.jpg")); err != nil {
 		t.Errorf("cover file not imported: %v", err)
+	}
+	if games[0].CoverPathTall != "covers/g1/tall.png" {
+		t.Fatalf("portrait cover path = %q", games[0].CoverPathTall)
+	}
+	if _, err := os.Stat(filepath.Join(dstDir, "covers", "g1", "tall.png")); err != nil {
+		t.Fatal(err)
 	}
 	cols, _ := dst.GetCollections()
 	if len(cols) != 1 || cols[0].Name != "Fav" {

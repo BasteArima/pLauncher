@@ -100,6 +100,8 @@ const mock = `(function () {
     },
     GetCustomLocales: () => ({}), GetAppVersion: () => '1.0.0', GetDataDir: () => 'D:/pLauncher-data', GetPrivacy: () => priv, SavePrivacy: value => Object.assign(priv, value), NotifyWindowShown: () => null,
     GetIgnoredPaths: () => ['D:/Games/_videos'], CheckLauncherUpdate: () => ({ available: false, current: '1.0.0', latest: '1.0.0' }),
+    SelectCoverImage: () => controls.coverFile || '',
+    CopyCoverToData: (id, file) => file,
     UpdateGame: (g) => {
       const i = games.findIndex(x => x.id === g.id);
       if (i >= 0) games[i] = { ...g, notes_updated_at: (games[i].notes || '') === (g.notes || '') ? games[i].notes_updated_at : Math.floor(Date.now() / 1000) };
