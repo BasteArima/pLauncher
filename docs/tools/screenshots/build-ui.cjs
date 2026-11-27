@@ -54,6 +54,8 @@ const mock = `(function () {
   }
   const controls = window.__findMock = { failedSource: 'F95zone', delay: 180, previewDelay: 180, saveDelay: 180, previewError: false, saveError: false, empty: false, calls: [] };
   let f95Status = params.get('f95Auth') === '1' ? 'guest' : '';
+  const bootGate = params.has("slowBoot") && new Promise(resolve => { window.__releaseBoot = resolve; });
+  const desktop = {supported:true, close_to_tray:false, autostart:"off"};
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const results = ['Steam', 'F95zone', 'VNDB'].flatMap((source, i) => [0, 1].map(j => ({
     source, url: source === 'VNDB' ? 'https://vndb.org/v' + (1 + j) : source === 'Steam' ? 'https://store.steampowered.com/app/' + (1 + j) + '/' : 'https://f95zone.to/threads/' + (1 + j) + '/',
@@ -71,7 +73,7 @@ const mock = `(function () {
     GetLibraryStats: stats.library, GetGameSessions: stats.game, GetSessionRevision: stats.revision,
     Unlock: () => { priv.locked = false; }, VerifyPin: () => true,
     Lock: () => { priv.locked = true; window.__mockEmit('privacy-locked'); },
-    IsConfigured: () => true, GetGames: () => games, SearchGames: (q) => games.filter(g => g.title.toLowerCase().includes(q.toLowerCase())),
+    IsConfigured: () => true, GetGames: async () => { if (bootGate) await bootGate; return games; }, SearchGames: (q) => games.filter(g => g.title.toLowerCase().includes(q.toLowerCase())),
     GetScanPaths: () => ['D:/Games'], GetCollections: () => collections, SaveCollections: (c) => { collections = c; },
     GetSupportedSources: () => [{ name: 'F95zone', domain: 'f95zone.to' }, { name: 'Pornolab', domain: 'pornolab.net' }, { name: 'Steam', domain: 'store.steampowered.com' }, { name: 'VNDB', domain: 'vndb.org' }],
     SuggestSearchName: (id) => ({ title: id === 'g01' ? 'Moonlit Harbor' : id === 'g02' ? 'Quiet Town' : games.find(g => g.id === id)?.title || '', version: id === 'g01' ? '0.3' : id === 'g02' ? '1.0' : '' }),
@@ -118,6 +120,10 @@ const mock = `(function () {
       const g = games.find(g => g.id === id);
       Object.assign(g, { version: g.update_version || g.version, update_available: false, update_version: '', update_source: '', update_found_at: 0 });
     },
+    GetDesktopPreferences: () => desktop,
+    SetAutostart: mode => { desktop.autostart = mode; },
+    SetCloseToTray: enabled => { desktop.close_to_tray = enabled; },
+    SetTrayLabels: () => {},
     GetF95SessionStatus: () => f95Status,
     SignInF95: async () => {
       await pause(controls.saveDelay);

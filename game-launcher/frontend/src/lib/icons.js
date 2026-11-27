@@ -1,6 +1,8 @@
 // Тонкие линейные иконки (24×24, stroke) — единый набор вместо эмодзи в меню, панелях и настройках.
 // Использование: <Icon name="trash"/> (components/Icon.svelte) или iconSvg(name) для готовой строки SVG.
 export const ICONS = {
+    expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
+    contract: '<path d="M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5"/>',
     'chevron-down': '<path d="m5 9 7 7 7-7"/>',
     star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
     chart: '<path d="M4 3v17h17M9 15V9m5 6V5m5 10v-3"/>',

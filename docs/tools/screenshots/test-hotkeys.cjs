@@ -67,7 +67,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   try {
     await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Network.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await load();
+    await load('home&slowBoot=1');
+    check('pending library read shows loading', await evaluate(visible('.boot-status')));
+    check('pending library does not offer an empty-library drop target', await evaluate('!document.querySelector("main button.border-dashed")'));
+    await evaluate('window.__releaseBoot()');
+    await wait(visible('[data-game-id]'));
 
     // --- Дискретный режим: названия под спойлером, статус и тип файла видны ---
     check('discreet off by default', await discreetOn(), false);
@@ -87,7 +91,12 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     check('card title readable again', await hidden('[data-game-id] h3'), false);
 
     // --- Переназначение в настройках ---
-    await key(',', 'Comma', CTRL); await wait(visible('[data-hotkey="discreet"]'));
+    await key(',', 'Comma', CTRL);
+    const startup = 'select[aria-label="Start pLauncher when I sign in to Windows"]';
+    await click('[data-autostart]');
+    await wait(visible(startup));
+    check('autostart initially chooses the tray', await evaluate(`document.querySelector(${JSON.stringify(startup)}).value`), 'tray');
+    await click('[data-settings-tab=hotkeys]'); await wait(visible('[data-hotkey="discreet"]'));
     check('settings list is editable', await evaluate('document.querySelectorAll("button[data-hotkey]").length'), 16);
     await click('[data-hotkey="discreet"]'); await delay(50);
     check('capture prompt shown', await label('discreet'), 'Press a combination…');

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +49,8 @@ func main() {
 	}
 	for _, arg := range os.Args[1:] {
 		switch arg {
+		case backgroundFlag:
+			startFlags.background = runtime.GOOS == "windows"
 		case afterUpdateFlag:
 			startFlags.afterUpdate = true
 		case startDiscreetFlag:
@@ -70,6 +74,8 @@ func main() {
 	}
 
 	app := NewApp()
+	startFlags.background = startFlags.background && cfg.DataDir != ""
+	app.desktop.hidden.Store(startFlags.background)
 
 	// Восстанавливаем размер окна из конфига (по умолчанию 1280x768)
 	width, height := 1280, 768
@@ -78,12 +84,14 @@ func main() {
 	}
 
 	opts := &options.App{
-		Title:     "pLauncher",
-		Width:     width,
-		Height:    height,
-		MinWidth:  900,
-		MinHeight: 560,
-		Frameless: true, // своя рамка/титлбар вместо системной
+		Title:         "pLauncher",
+		Width:         width,
+		Height:        height,
+		MinWidth:      900,
+		MinHeight:     560,
+		StartHidden:   startFlags.background,
+		OnBeforeClose: app.beforeClose,
+		Frameless:     true, // своя рамка/титлбар вместо системной
 		Linux: &linux.Options{
 			Icon: appIcon,
 			// Сохраняем политику Wails по умолчанию при добавлении иконки.
@@ -116,8 +124,12 @@ func main() {
 	// паники). После самообновления замок не берём — старый процесс может ещё завершаться.
 	if !startFlags.afterUpdate {
 		opts.SingleInstanceLock = &options.SingleInstanceLock{
-			UniqueId:               "plauncher-8e5c1f0a-2d4b-4b7e-9c3a-single",
-			OnSecondInstanceLaunch: func(options.SecondInstanceData) { app.showFromSecondInstance() },
+			UniqueId: "plauncher-8e5c1f0a-2d4b-4b7e-9c3a-single",
+			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
+				if !slices.Contains(data.Args, backgroundFlag) {
+					app.showFromSecondInstance()
+				}
+			},
 		}
 	}
 

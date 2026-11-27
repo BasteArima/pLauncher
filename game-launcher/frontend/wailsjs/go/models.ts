@@ -63,6 +63,22 @@ export namespace launchfiles {
 
 export namespace main {
 	
+	export class DesktopPreferences {
+	    supported: boolean;
+	    close_to_tray: boolean;
+	    autostart: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DesktopPreferences(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.close_to_tray = source["close_to_tray"];
+	        this.autostart = source["autostart"];
+	    }
+	}
 	export class LauncherDownload {
 	    state: string;
 	    version: string;

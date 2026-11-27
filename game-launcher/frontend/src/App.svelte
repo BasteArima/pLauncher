@@ -22,6 +22,7 @@
         GetSupportedSources,
         GetCustomLocales,
         GetAppVersion,
+        SetTrayLabels,
         GetLauncherStartInfo,
         GetPrivacy,
         Lock,
@@ -156,6 +157,8 @@
 
     // Модалки
     let needsSetup = false;
+    let libraryReady = false, libraryError = '';
+    $: SetTrayLabels($t('desktop.open'), $t('settings.title'), $t('desktop.quit')).catch(() => {});
     let showSettings = false;
     let showRelink = false;
     let collectionModal = null;          // null — закрыто; {collection: null|col}
@@ -196,7 +199,7 @@
     }
     function onLocked() {
         stopSmartSearch(true); cancelBulk(true);
-        locked = true;
+        locked = true; libraryReady = false; libraryError = '';
         privacyEpoch++; gamesRequest++;
         showHidden = false;
         closeOverlays();
@@ -205,7 +208,6 @@
     }
     async function onUnlocked() {
         locked = false;
-        await refreshPrivacy();
         await reloadLibrary(false);
         await loadCustomLocales();
     }
@@ -486,12 +488,13 @@
     }
 
     // --- Загрузка данных ---
-    async function loadGames() {
+    async function loadGames(collectionsReady) {
         const ticket = ++gamesRequest, epoch = privacyEpoch;
         try {
-            const result = await GetGames() || [];
+            const [result] = await Promise.all([GetGames(), collectionsReady]);
             if (ticket !== gamesRequest || epoch !== privacyEpoch || locked) return;
-            games = result;
+            games = result || [];
+            libraryReady = true; libraryError = '';
             pruneSelection();
             // Открыта карточка (и не редактируем) — подхватываем свежие данные
             if (selectedGame && !isEditing) {
@@ -499,16 +502,21 @@
                 if (fresh) selectedGame = fresh;
             }
         } catch (err) {
+            if (ticket === gamesRequest && epoch === privacyEpoch) libraryError = String(err);
             console.error('Ошибка загрузки игр:', err);
         }
     }
     // Полная перезагрузка библиотеки (смена папки данных, импорт, очистка)
     async function reloadLibrary(resetSelection) {
         if (resetSelection) { privacyEpoch++; gamesRequest++; mainView = 'library'; clearInfoPreview(); selectedGame = null; isEditing = false; }
-        try { scanPaths = await GetScanPaths(); } catch (e) {}
         await refreshPrivacy();          // у другой библиотеки (импорт/смена папки) свои настройки
-        await loadCollections();
-        await loadGames();
+        await loadLibraryContents();
+    }
+    async function loadLibraryContents() {
+        await Promise.all([
+            GetScanPaths().then(paths => scanPaths = paths || []).catch(() => {}),
+            loadGames(loadCollections())
+        ]);
     }
 
     async function handleScan() {
@@ -1123,7 +1131,8 @@
     onMount(async () => {
         OnFileDrop((x, y, paths) => handleNativeDrop(paths), false);
         // Бэкенд шлёт событие, когда обновилось время в игре (после выхода из игры)
-        sessionUnsubscribers.push(EventsOn('games-updated', () => { if (!locked) loadGames(); }));
+        sessionUnsubscribers.push(EventsOn('games-updated', () => { if (libraryReady && !locked) loadGames(); }));
+        sessionUnsubscribers.push(EventsOn('tray-settings', () => { if (!locked && !needsSetup) showSettings = true; }));
         sessionUnsubscribers.push(EventsOn('sessions-updated', () => { if (!locked) { sessionRevision++; refreshCalendar(); } }));
         sessionUnsubscribers.push(EventsOn('session-recording-error', err => { if (!locked) showToast(tr('toast.error', { err }), 'error'); }));
         calendarTimer = setInterval(refreshCalendar, 30000);
@@ -1135,23 +1144,24 @@
         for (const ev of ACTIVITY_EVENTS) window.addEventListener(ev, markActivity, { passive: true });
         idleTimer = setInterval(checkIdle, 20000);
 
-        try { supportedSources = await GetSupportedSources() || []; } catch (e) {}
-        try { appVersion = await GetAppVersion(); } catch (e) {}
-        await applyStartInfo();
-        // Обновление проверяем и на экране блокировки: плашка всё равно появится только после PIN
-        initUpdater({ appVersion, busy: () => isEditing || gameInfoPreview || previewLoading ? 'editing' : '' });
+        GetSupportedSources().then(value => supportedSources = value || []).catch(() => {});
+        const configured = IsConfigured();
+        GetAppVersion().then(value => {
+            appVersion = value;
+            initUpdater({ appVersion, busy: () => isEditing || gameInfoPreview || previewLoading ? 'editing' : '' });
+        }).catch(() => {});
 
         // Первый запуск: папка для данных ещё не выбрана — мастер настройки
         try {
-            if (!(await IsConfigured())) { needsSetup = true; return; }
+            const [hasLibrary] = await Promise.all([configured, refreshPrivacy(), applyStartInfo()]);
+            if (!hasLibrary) { needsSetup = true; return; }
         } catch (err) {
-            console.error('Ошибка проверки конфигурации:', err);
+            libraryError = String(err); return;
         }
-        await refreshPrivacy();
         if (privacy && privacy.start_discreet) discreet.set(true);
         // С PIN-кодом лаунчер стартует заблокированным: библиотеку грузим после ввода
         if (privacy && privacy.locked) { locked = true; return; }
-        await reloadLibrary(false);
+        await loadLibraryContents();
         await loadCustomLocales();
     });
 
@@ -1281,6 +1291,13 @@
                     {/if}
                 </div>
 
+            {:else if mainView === 'library' && !libraryReady}
+                {#if libraryError}
+                    <p role="alert" class="text-sm text-rose-300">{$t('toast.error', { err: libraryError })}</p>
+                    <button class="mt-2 text-indigo-300" on:click={() => location.reload()}>{$t('stats.retry')}</button>
+                {:else if !needsSetup && !locked}
+                    <span role="status" class="boot-status text-sm text-slate-400">{$t('stats.loading')}</span>
+                {/if}
             {:else if mainView === 'library'}
                 <!-- Заголовок вида: название + число, справа сортировка -->
                 <div class="flex items-center gap-3 mb-4 animate-fade-in flex-wrap">
@@ -1430,3 +1447,8 @@
         {/if}
     </div>
 </div>
+
+<style>
+    .boot-status { animation: boot-hint .18s .22s backwards; }
+    @keyframes boot-hint { from { opacity: 0; } to { opacity: 1; } }
+</style>

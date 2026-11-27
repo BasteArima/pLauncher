@@ -5,11 +5,23 @@ The text of each GitHub release comes from `docs/releases/vX.Y.Z.md`.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-27
+
 ### Added
+- Switch between windowed and full-screen screenshot viewing. Full-screen controls fade after three
+  seconds of inactivity and return on movement. Escape returns to the windowed viewer.
+- Windows options for closing to the tray and starting at sign-in, either in the tray or with a window.
+  The tray menu can restore the launcher, open Settings, or quit.
+- A dedicated Keyboard shortcuts tab in Settings.
 - On Windows, sign in to F95zone from the game page once to import covers and screenshots
   from pasted thread URLs, including attachments hidden from guests.
 
 ### Fixed
+- The library waits for its first result before offering to add games. Independent startup reads
+  and file checks can run in parallel.
+- The windowed screenshot viewer leaves the title bar accessible and separates its close button
+  from the next-image target.
+- Guest F95zone imports can load public details immediately and add protected media later.
 - Show the F95zone sign-in window after its first page is ready and surface a failed initial load
   in the launcher.
 - F95zone imports formatted Overview paragraphs and can use publicly visible attachment links from

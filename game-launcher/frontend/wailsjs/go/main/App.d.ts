@@ -65,6 +65,8 @@ export function GetDataDir():Promise<string>;
 
 export function GetDefaultDataDir():Promise<string>;
 
+export function GetDesktopPreferences():Promise<main.DesktopPreferences>;
+
 export function GetDocumentsDataDir():Promise<string>;
 
 export function GetF95SessionStatus():Promise<string>;
@@ -179,9 +181,15 @@ export function SelectRelinkFolder(arg1:string):Promise<string>;
 
 export function SelectScreenshots():Promise<Array<string>>;
 
+export function SetAutostart(arg1:string):Promise<void>;
+
+export function SetCloseToTray(arg1:boolean):Promise<void>;
+
 export function SetFavorites(arg1:Array<string>,arg2:boolean):Promise<number>;
 
 export function SetPin(arg1:string,arg2:string):Promise<void>;
+
+export function SetTrayLabels(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SignInF95(arg1:string):Promise<boolean>;
 

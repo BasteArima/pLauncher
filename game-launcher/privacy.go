@@ -176,6 +176,7 @@ func (a *App) onPanic() {
 // NotifyWindowShown вызывается фронтендом, когда окно снова получило фокус
 // (например, развернули из панели задач после «свернуть по панике»).
 func (a *App) NotifyWindowShown() {
+	a.desktop.hidden.Store(false)
 	a.priv.mu.Lock()
 	a.priv.panicHidden = false
 	a.priv.mu.Unlock()
@@ -184,8 +185,10 @@ func (a *App) NotifyWindowShown() {
 // showFromSecondInstance — повторный запуск exe возвращает спрятанное окно.
 func (a *App) showFromSecondInstance() {
 	a.NotifyWindowShown()
+	if runtime.WindowIsMinimised(a.ctx) {
+		runtime.WindowUnminimise(a.ctx)
+	}
 	runtime.WindowShow(a.ctx)
-	runtime.WindowUnminimise(a.ctx)
 }
 
 func (a *App) setLocked(v bool) {

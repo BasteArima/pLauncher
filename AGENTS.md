@@ -112,7 +112,7 @@ The app is fully working. Done so far:
   locks; same combo or a second exe launch (SingleInstanceLock) restores. Cover blur mode none/hover/always via
   `lib/privacy.js` stores (`coverBlur`, `blurCls(mode, kind)`); Ctrl+H = discreet (always). Hidden collections
   (`Collection.Hidden`): their games are filtered out of `visibleGames` until Ctrl+Shift+H (asks PIN if set).
-- **Settings** are a tabbed modal: `components/settings/{General,Library,Privacy,Data}Tab.svelte`.
+- **Settings** are a tabbed modal: `components/settings/{General,Library,Hotkeys,Privacy,Data}Tab.svelte`.
 - **Launch-file detection** (`scanner/launchfinder.go`): if a folder has no `.exe`, a second pass looks for
   html (index/game/…), bat/cmd, jar, swf, qsp, rags, love (docs/installers skipped). On Linux/macOS native
   launchers (.sh, .x86_64, .AppImage, .app bundles) win over `.exe`. Re-scan fills an empty `ExecPath` of
@@ -132,7 +132,7 @@ The app is fully working. Done so far:
 - **SQLite** is opened with `_pragma=busy_timeout(5000)`: background size calculation writes concurrently with UI.
 - **Hotkeys**: handled in `App.svelte#handleKeydown` (+ Enter/Space on focused `GameCard`). `lib/hotkeys.js` holds
   rebindable actions (`HOTKEY_ACTIONS`, defaults + hidden synonyms) and the reference list (`HOTKEY_GROUPS`, F1 window +
-  editable list in Settings → General via `HotkeyBinding.svelte`). Combos are strings like `Ctrl+Shift+H` built from
+  editable list in Settings → Keyboard shortcuts via `HotkeyBinding.svelte`). Combos are strings like `Ctrl+Shift+H` built from
   `e.code` (layout-independent); overrides live in localStorage `plauncher_hotkeys`. Handlers call `hotkeyIs(e|combo, id)`;
   labels use `hkLabel($hotkeys, id)` / `withHotkey(text, $hotkeys, id)` — never hard-code a shortcut in UI text or
   locales (use a `{key}` placeholder). Fixed keys (arrows, Enter, Esc, Backspace, mouse buttons) are not rebindable. F5/Ctrl+R are intercepted (a WebView reload would

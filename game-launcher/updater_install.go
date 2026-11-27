@@ -75,11 +75,11 @@ var (
 		go func() { exited <- cmd.Wait() }()
 		return exited, func() { cmd.Process.Kill() }, nil
 	}
-	quitApp = func(a *App) { runtime.Quit(a.ctx) }
+	quitApp = func(a *App) { a.quitDesktop() }
 )
 
 // Как запущен текущий процесс (заполняется в main).
-var startFlags struct{ afterUpdate, discreet, minimized bool }
+var startFlags struct{ afterUpdate, discreet, minimized, background bool }
 
 func currentExe() (string, error) {
 	exe, err := executablePath()
@@ -380,7 +380,9 @@ func (a *App) ApplyLauncherUpdate(discreet bool) error {
 	if discreet {
 		args = append(args, startDiscreetFlag)
 	}
-	if a.live && windowMinimised(a.ctx) {
+	if a.desktop.hidden.Load() {
+		args = append(args, backgroundFlag)
+	} else if a.live && windowMinimised(a.ctx) {
 		args = append(args, startMinimizedFlag)
 	}
 	a.upd.mu.Lock()
@@ -547,7 +549,11 @@ func applyPendingAtStartup(dataDir string) bool {
 		removeFiles(exe, suffixNew, suffixOK)
 		return false
 	}
-	if err := installAndSupervise(exe, fields[0], dataDir, nil); err != nil {
+	var args []string
+	if startFlags.background {
+		args = append(args, backgroundFlag)
+	}
+	if err := installAndSupervise(exe, fields[0], dataDir, args); err != nil {
 		fmt.Printf("Обновление: %v\n", err)
 		return false // файлы возвращены: продолжаем работать на текущей версии
 	}

@@ -122,6 +122,10 @@ export function GetDefaultDataDir() {
   return window['go']['main']['App']['GetDefaultDataDir']();
 }
 
+export function GetDesktopPreferences() {
+  return window['go']['main']['App']['GetDesktopPreferences']();
+}
+
 export function GetDocumentsDataDir() {
   return window['go']['main']['App']['GetDocumentsDataDir']();
 }
@@ -350,12 +354,24 @@ export function SelectScreenshots() {
   return window['go']['main']['App']['SelectScreenshots']();
 }
 
+export function SetAutostart(arg1) {
+  return window['go']['main']['App']['SetAutostart'](arg1);
+}
+
+export function SetCloseToTray(arg1) {
+  return window['go']['main']['App']['SetCloseToTray'](arg1);
+}
+
 export function SetFavorites(arg1, arg2) {
   return window['go']['main']['App']['SetFavorites'](arg1, arg2);
 }
 
 export function SetPin(arg1, arg2) {
   return window['go']['main']['App']['SetPin'](arg1, arg2);
+}
+
+export function SetTrayLabels(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetTrayLabels'](arg1, arg2, arg3);
 }
 
 export function SignInF95(arg1) {

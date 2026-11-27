@@ -25,6 +25,7 @@ import (
 
 // App — это ядро нашего приложения, связывающее все модули
 type App struct {
+	desktop         desktopState
 	ctx             context.Context
 	sessionsMu      sync.Mutex // serializes launch and data replacement
 	sessionsStop    context.CancelFunc
@@ -126,12 +127,18 @@ func (a *App) initServices(dataDir string) error {
 // runtime.WindowGetSize в Wails 2.12 паникует (деление на ноль при DPI=0).
 // Размер сохраняется в реальном времени по ресайзу (см. SaveWindowSize).
 func (a *App) shutdown(ctx context.Context) {
+	a.stopTray()
 	a.keepPendingForNextLaunch()
 	a.closeServices()
 }
 
 // domReady вызывается, когда интерфейс загрузился.
 func (a *App) domReady(ctx context.Context) {
+	if startFlags.background {
+		if a.repo == nil || !a.ensureTray() {
+			runtime.WindowShow(ctx)
+		}
+	}
 	confirmUpdateStarted()
 	a.watchSessions()
 }
@@ -168,6 +175,9 @@ func (a *App) SaveWindowSize() {
 	// На некоторых состояниях окна (свёрнуто/закрывается) Wails может паниковать
 	// внутри WindowGetSize — не даём этому уронить процесс.
 	defer func() { recover() }()
+	if runtime.WindowIsFullscreen(a.ctx) {
+		return
+	}
 	maximised := runtime.WindowIsMaximised(a.ctx)
 	w, h := runtime.WindowGetSize(a.ctx)
 	cfg := loadConfig()
@@ -318,14 +328,25 @@ func (a *App) mediaRel(p string) string {
 // normalizeGames переводит пути медиа всех игр в относительный вид для фронтенда
 // и помечает игры, чьей папки нет на диске (для перепривязки).
 func (a *App) normalizeGames(games []*models.Game) []*models.Game {
-	for _, g := range games {
-		g.CoverPath = a.mediaRel(g.CoverPath)
-		for i, img := range g.Images {
-			g.Images[i] = a.mediaRel(img)
-		}
-		g.FolderMissing = folderMissing(g.FolderPath)
-		g.LaunchMissing = !g.FolderMissing && launchFileMissing(g.ExecPath)
+	var workers sync.WaitGroup
+	jobs := make(chan *models.Game)
+	for range min(8, len(games)) {
+		workers.Go(func() {
+			for g := range jobs {
+				g.CoverPath = a.mediaRel(g.CoverPath)
+				for i, img := range g.Images {
+					g.Images[i] = a.mediaRel(img)
+				}
+				g.FolderMissing = folderMissing(g.FolderPath)
+				g.LaunchMissing = !g.FolderMissing && launchFileMissing(g.ExecPath)
+			}
+		})
 	}
+	for _, g := range games {
+		jobs <- g
+	}
+	close(jobs)
+	workers.Wait()
 	return games
 }
 
