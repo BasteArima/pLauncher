@@ -19,6 +19,22 @@ func TestWebViewSession(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/login" {
+			fmt.Fprint(w, `<!doctype html><html data-logged-in="false" data-template="login">
+			<h1>Fixture login</h1><form><input aria-label="Test username"></form>
+			<script>
+			function waitForVisibleForm() {
+				const input = document.querySelector("input");
+				if (document.visibilityState === "visible" && input.getBoundingClientRect().width > 0) {
+					location.replace("/set-session");
+				} else {
+					requestAnimationFrame(waitForVisibleForm);
+				}
+			}
+			requestAnimationFrame(waitForVisibleForm);
+			</script></html>`)
+			return
+		}
 		loggedIn := r.URL.Path == "/set-session"
 		if loggedIn {
 			http.SetCookie(w, &http.Cookie{Name: "test_session", Value: "ok", Path: "/", MaxAge: 3600, HttpOnly: true})
@@ -44,7 +60,7 @@ func TestWebViewSession(t *testing.T) {
 	for _, tc := range []struct {
 		mode, path, want string
 	}{
-		{"fetch", "/set-session", "ok"},
+		{"login", "/login", "ok"},
 		{"fetch", "/thread", "ok"},
 		{"logout", "", "ok"},
 		{"fetch", "/thread", "guest"},

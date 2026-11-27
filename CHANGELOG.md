@@ -10,6 +10,8 @@ The text of each GitHub release comes from `docs/releases/vX.Y.Z.md`.
   from pasted thread URLs, including attachments hidden from guests.
 
 ### Fixed
+- Show the F95zone sign-in window after its first page is ready and surface a failed initial load
+  in the launcher.
 - F95zone imports formatted Overview paragraphs and can use publicly visible attachment links from
   the first post or its link preview when Latest Updates requires a login.
 - Closing the launcher (or switching the data folder) now stops and waits for the background folder-size

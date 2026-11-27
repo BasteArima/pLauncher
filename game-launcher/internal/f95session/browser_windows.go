@@ -15,11 +15,12 @@ import (
 )
 
 const (
-	wmDestroy = 0x0002
-	wmSize    = 0x0005
-	wmMove    = 0x0003
-	wmClose   = 0x0010
-	wmTimer   = 0x0113
+	wmDestroy   = 0x0002
+	wmSize      = 0x0005
+	wmMove      = 0x0003
+	wmClose     = 0x0010
+	wmTimer     = 0x0113
+	wmShowLogin = 0x8001
 )
 
 // The edge package does not expose these WebView2 methods. The indexes are
@@ -42,7 +43,10 @@ func comMethod(object unsafe.Pointer, index int) edge.ComProc {
 const readDocument = `(() => {
     const root = document.documentElement;
     const result = { url: location.href, loggedIn: root?.dataset.loggedIn === "true",
-        forum: root?.hasAttribute("data-logged-in"), html: "" };
+        forum: root?.hasAttribute("data-logged-in"),
+        hasContent: Boolean(document.body?.innerText.trim() || document.querySelector("form, iframe")),
+        visible: document.visibilityState === "visible",
+        html: "" };
     if (!result.loggedIn || root.dataset.template !== "thread_view") return result;
     const title = document.querySelector("h1.p-title-value");
     const post = document.querySelector("article.message-body");
@@ -77,10 +81,12 @@ type windowMessage struct {
 }
 
 type document struct {
-	URL      string `json:"url"`
-	LoggedIn bool   `json:"loggedIn"`
-	Forum    bool   `json:"forum"`
-	HTML     string `json:"html"`
+	URL        string `json:"url"`
+	LoggedIn   bool   `json:"loggedIn"`
+	Forum      bool   `json:"forum"`
+	HasContent bool   `json:"hasContent"`
+	Visible    bool   `json:"visible"`
+	HTML       string `json:"html"`
 }
 
 func runBrowser(mode, profile, target, title string, allowed func(string) bool) (response, error) {
@@ -117,6 +123,7 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 	chromium.SetGlobalPermission(edge.CoreWebView2PermissionStateDeny)
 	var browser *edge.ICoreWebView2
 	var inspect func()
+	var showLogin func()
 	closed, pumping := false, false
 	result := response{State: "closed"}
 	proc := windows.NewCallback(func(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
@@ -131,6 +138,11 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 			if inspect != nil {
 				inspect()
 			}
+		case wmShowLogin:
+			if showLogin != nil {
+				showLogin()
+			}
+			return 0
 		case wmClose:
 			closed = true
 			chromium.ShuttingDown()
@@ -212,12 +224,36 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 
 	started := time.Now()
 	finished, reading := false, false
+	loginQueued, loginDisplayed := false, false
 	_, targetID, _ := ForumThread(target)
 	finish := func(state, html string) {
 		if !finished && !closed {
 			finished = true
 			result = response{State: state, HTML: html}
 			post.Call(hwnd, wmClose, 0, 0)
+		}
+	}
+	if mode == "login" {
+		dark := uint32(1)
+		windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute").Call(hwnd, 20, uintptr(unsafe.Pointer(&dark)), 4)
+		showLogin = func() {
+			if finished || closed {
+				return
+			}
+			user.NewProc("ShowWindow").Call(hwnd, 5)
+			chromium.Resize()
+			// Match Wails' first-navigation workaround for WebView2 created in a hidden HWND.
+			if err := chromium.Hide(); err != nil {
+				finish("blocked", "")
+				return
+			}
+			if err := chromium.Show(); err != nil {
+				finish("blocked", "")
+				return
+			}
+			_ = chromium.NotifyParentWindowPositionChanged()
+			user.NewProc("SetForegroundWindow").Call(hwnd)
+			chromium.Focus()
 		}
 	}
 	onDocument := scriptResult(func(raw string) {
@@ -232,6 +268,13 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 		if mode == "login" {
 			if doc.LoggedIn {
 				finish("ok", "")
+			} else if doc.HasContent {
+				if loginQueued {
+					loginDisplayed = loginDisplayed || doc.Visible
+				} else {
+					loginQueued = true
+					post.Call(hwnd, wmShowLogin, 0, 0)
+				}
 			}
 			return
 		}
@@ -254,6 +297,10 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 			finish("blocked", "")
 			return
 		}
+		if mode == "login" && !loginDisplayed && time.Since(started) > 30*time.Second {
+			finish("blocked", "")
+			return
+		}
 		if reading {
 			return
 		}
@@ -265,13 +312,6 @@ func runBrowser(mode, profile, target, title string, allowed func(string) bool) 
 	}
 	chromium.NavigationCompletedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2NavigationCompletedEventArgs) { inspect() }
 	chromium.Resize()
-	if mode == "login" {
-		dark := uint32(1)
-		windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute").Call(hwnd, 20, uintptr(unsafe.Pointer(&dark)), 4)
-		user.NewProc("ShowWindow").Call(hwnd, 5)
-		user.NewProc("SetForegroundWindow").Call(hwnd)
-		chromium.Focus()
-	}
 	if err := browser.Navigate(target); err != nil {
 		return response{}, err
 	}
