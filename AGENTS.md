@@ -227,8 +227,8 @@ model structs run `wails generate module` (regenerates the JS/TS bindings).
   supports optional F95zone sign-in through the isolated `internal/f95session` WebView2 profile. The app reads the
   logged-in first post with that session and downloads images through the normal parser. Attachment URLs can have
   a different extension from the actual format, which `fixImageExt` detects.
-- **Steam** uses the official `store.steampowered.com/api/appdetails` JSON API (not scraping); cover =
-  `library_600x900.jpg`.
+- **Steam** reads game details from `appdetails` and resolves wide and portrait capsule artwork via
+  `IStoreBrowseService/GetItems`. A single successful cover is shared by both card formats.
 - Saved samples may be in `C:/Users/user/Downloads/`; the old pornolab1–6 files no longer exist.
   Pornolab collection input: `pornolab-multi-3006469.html` (Windows-1251). Neutral committed fixtures,
   including a single-game regression, live in `game-launcher/internal/parser/testdata/pornolab-*.html`.

@@ -516,6 +516,7 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	}
 	if parsedData.CoverPath != "" && targetGame.CoverPathTall == "" {
 		targetGame.CoverPath = a.mediaRel(parsedData.CoverPath)
+		targetGame.CoverPathTall = a.mediaRel(parsedData.CoverPathTall)
 	}
 	if len(parsedData.Images) > 0 {
 		rel := make([]string, 0, len(parsedData.Images))

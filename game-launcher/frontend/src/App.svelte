@@ -629,7 +629,10 @@
             for (const key of ['title', 'version', 'description', 'author', 'engine']) {
                 if (metadata[key]) merged[key] = metadata[key];
             }
-            if (!original.cover_path_tall && metadata.cover_path) merged.cover_path = metadata.cover_path;
+            if (!original.cover_path_tall && metadata.cover_path) {
+                merged.cover_path = metadata.cover_path;
+                merged.cover_path_tall = metadata.cover_path_tall || '';
+            }
             for (const key of ['images', 'languages']) if (metadata[key]?.length) merged[key] = metadata[key];
             merged.tags = [...(original.tags || [])];
             const tagKeys = new Set(merged.tags.map(tag => tag.toLowerCase()));

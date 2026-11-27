@@ -7,11 +7,12 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
-
-	"game-launcher/internal/models"
+	"strings"
 
 	"game-launcher/internal/apperr"
+	"game-launcher/internal/models"
 )
 
 // SteamParser получает данные через официальный appdetails API Steam (без скрейпинга).
@@ -96,10 +97,8 @@ func (p *SteamParser) Parse(ctx context.Context, pageURL string, saveDir string)
 		game.Author = cleanText(d.Publishers[0])
 	}
 
-	// Обложка: вертикальный «капсюль» библиотеки (600x900); если его нет — header_image.
-	coverURL := fmt.Sprintf("https://steamcdn-a.akamaihd.net/steam/apps/%s/library_600x900.jpg", appID)
-	if !imageExists(p.client, coverURL) {
-		coverURL = d.HeaderImage
+	if !wantsImages(ctx, saveDir) {
+		return game, nil
 	}
 
 	var screenshotURLs []string
@@ -109,21 +108,90 @@ func (p *SteamParser) Parse(ctx context.Context, pageURL string, saveDir string)
 		}
 	}
 
-	downloadInto(ctx, p.client, game, coverURL, screenshotURLs, saveDir, pageURL)
+	assets := p.storeAssets(ctx, appID)
+	wide := p.firstCover(ctx, saveDir, pageURL, "cover_wide_", assets.url(assets.MainCapsule2x), assets.url(assets.MainCapsule), d.HeaderImage)
+	tall := p.firstCover(ctx, saveDir, pageURL, "cover_tall_", assets.url(assets.LibraryCapsule2x), assets.url(assets.LibraryCapsule),
+		steamAssetCDN+"steam/apps/"+appID+"/library_600x900.jpg")
+	downloadInto(ctx, p.client, game, "", screenshotURLs, saveDir, pageURL)
+	game.CoverPath, game.CoverPathTall = wide, tall
+	if wide == "" {
+		game.CoverPath, game.CoverPathTall = tall, ""
+	}
 	return game, nil
 }
 
-// imageExists проверяет, что по ссылке реально лежит картинка (HEAD-запрос).
-func imageExists(client *http.Client, url string) bool {
-	req, err := http.NewRequest("HEAD", url, nil)
+const steamAssetCDN = "https://shared.fastly.steamstatic.com/store_item_assets/"
+
+type steamAssets struct {
+	Format           string `json:"asset_url_format"`
+	MainCapsule      string `json:"main_capsule"`
+	MainCapsule2x    string `json:"main_capsule_2x"`
+	LibraryCapsule   string `json:"library_capsule"`
+	LibraryCapsule2x string `json:"library_capsule_2x"`
+}
+
+func (a steamAssets) url(filename string) string {
+	if filename == "" || !strings.Contains(a.Format, "${FILENAME}") {
+		return ""
+	}
+	return steamAssetCDN + strings.Replace(a.Format, "${FILENAME}", filename, 1)
+}
+
+// Steam may publish each capsule under its own revision-specific directory.
+func (p *SteamParser) storeAssets(ctx context.Context, appID string) steamAssets {
+	query := fmt.Sprintf(`{"ids":[{"appid":%s}],"context":{"language":"russian","country_code":"US"},"data_request":{"include_assets":true}}`, appID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json="+url.QueryEscape(query), nil)
+	if err != nil {
+		return steamAssets{}
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return steamAssets{}
+	}
+	defer resp.Body.Close()
+	var data struct {
+		Response struct {
+			Items []struct {
+				Assets steamAssets `json:"assets"`
+			} `json:"store_items"`
+		} `json:"response"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&data) != nil || len(data.Response.Items) == 0 {
+		return steamAssets{}
+	}
+	return data.Response.Items[0].Assets
+}
+
+func (p *SteamParser) firstCover(ctx context.Context, saveDir, referer, prefix string, candidates ...string) string {
+	for _, candidate := range candidates {
+		if ctx.Err() != nil {
+			break
+		}
+		if candidate == "" {
+			continue
+		}
+		if saveDir != "" {
+			paths := DownloadImagesAsync(ctx, p.client, []string{candidate}, saveDir, referer, prefix)
+			if len(paths) > 0 {
+				return paths[0]
+			}
+		} else if p.previewImageExists(ctx, candidate) {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func (p *SteamParser) previewImageExists(ctx context.Context, candidate string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, candidate, nil)
 	if err != nil {
 		return false
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0")
-	resp, err := client.Do(req)
+	resp, err := p.client.Do(req)
 	if err != nil {
 		return false
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == 200
+	return resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "image/")
 }
