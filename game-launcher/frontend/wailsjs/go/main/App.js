@@ -126,6 +126,10 @@ export function GetDocumentsDataDir() {
   return window['go']['main']['App']['GetDocumentsDataDir']();
 }
 
+export function GetF95SessionStatus() {
+  return window['go']['main']['App']['GetF95SessionStatus']();
+}
+
 export function GetGameSessions(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetGameSessions'](arg1, arg2, arg3);
 }
@@ -188,10 +192,6 @@ export function GetSupportedSources() {
 
 export function IgnoreGames(arg1) {
   return window['go']['main']['App']['IgnoreGames'](arg1);
-}
-
-export function ImportF95Metadata(arg1, arg2) {
-  return window['go']['main']['App']['ImportF95Metadata'](arg1, arg2);
 }
 
 export function ImportLibrary(arg1) {
@@ -356,6 +356,14 @@ export function SetFavorites(arg1, arg2) {
 
 export function SetPin(arg1, arg2) {
   return window['go']['main']['App']['SetPin'](arg1, arg2);
+}
+
+export function SignInF95(arg1) {
+  return window['go']['main']['App']['SignInF95'](arg1);
+}
+
+export function SignOutF95() {
+  return window['go']['main']['App']['SignOutF95']();
 }
 
 export function StartLauncherDownload() {

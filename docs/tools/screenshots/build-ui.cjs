@@ -53,6 +53,7 @@ const mock = `(function () {
     });
   }
   const controls = window.__findMock = { failedSource: 'F95zone', delay: 180, previewDelay: 180, saveDelay: 180, previewError: false, saveError: false, empty: false, calls: [] };
+  let f95Status = params.get('f95Auth') === '1' ? 'guest' : '';
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const results = ['Steam', 'F95zone', 'VNDB'].flatMap((source, i) => [0, 1].map(j => ({
     source, url: source === 'VNDB' ? 'https://vndb.org/v' + (1 + j) : source === 'Steam' ? 'https://store.steampowered.com/app/' + (1 + j) + '/' : 'https://f95zone.to/threads/' + (1 + j) + '/',
@@ -114,12 +115,13 @@ const mock = `(function () {
       const g = games.find(g => g.id === id);
       Object.assign(g, { version: g.update_version || g.version, update_available: false, update_version: '', update_source: '', update_found_at: 0 });
     },
-    ImportF95Metadata: async (id) => {
+    GetF95SessionStatus: () => f95Status,
+    SignInF95: async () => {
       await pause(controls.saveDelay);
-      const g = games.find(g => g.id === id);
-      Object.assign(g, { description: 'Description from the saved F95zone thread.', cover_path: 'covers/x01-wide.svg' });
+      f95Status = 'connected';
       return true;
     },
+    SignOutF95: () => { f95Status = 'guest'; },
   };
   Object.assign(impl, (${require('./launch-files-fixture.cjs').toString()})({ games, priv, params, saveGame: impl.UpdateGame }));
   Object.assign(impl, (${require('./smart-lists-fixture.cjs').toString()})({ games, collections, priv, params, impl }));

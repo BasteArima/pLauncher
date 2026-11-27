@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"game-launcher/internal/f95session"
 	"game-launcher/internal/launcher"
 	"log"
 	"net/http"
@@ -31,6 +32,13 @@ var exampleLocale []byte
 var appVersion = "dev"
 
 func main() {
+	if len(os.Args) == 5 && os.Args[1] == f95session.HelperFlag {
+		if err := f95session.RunHelper(os.Args[2], os.Args[3], os.Args[4], os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == launcher.MonitorFlag {
 		if err := launcher.RunMonitor(os.Args[2], os.Args[3], os.Stdout); err != nil {
 			os.Exit(1)

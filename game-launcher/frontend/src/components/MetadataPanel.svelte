@@ -1,7 +1,7 @@
 <script>
     // Блок «Метаданные» на странице игры: ссылки по площадкам, проверка обновлений
     // и загрузка данных по ссылке через парсер.
-    import { onDestroy, tick } from 'svelte';
+    import { onDestroy, onMount, tick } from 'svelte';
     import { t, tr } from '../i18n.js';
     import { showToast } from '../lib/ui.js';
     import Icon from './Icon.svelte';
@@ -10,7 +10,7 @@
     import { collectionChoices, collectionError, isPornolab, releaseURL, forgetManual } from '../lib/collectionChoices.js';
     import { searchResults } from '../lib/smartLists.js';
     import { clickOutside, searchInputURL } from '../lib/util.js';
-    import { OpenURL, CheckGameUpdates, CheckSourceUpdate, ResolvePornolabCollection, ImportF95Metadata } from '../../wailsjs/go/main/App.js';
+    import { OpenURL, CheckGameUpdates, CheckSourceUpdate, ResolvePornolabCollection, GetF95SessionStatus, SignInF95, SignOutF95 } from '../../wailsjs/go/main/App.js';
 
     export let game;
     export let supportedSources = [];
@@ -26,17 +26,18 @@
     let query = '';
     let showSources = false;
     let checking = false;
-    let importing = false;
+    let f95Status = '', f95Busy = false, f95Retry = false;
     let choices = null, choiceURL = '', choosing = 0, resolving = false, choiceError = '';
     let alive = true, request = 0, cachedChoice = null;
     const current = ticket => alive && request === ticket && tab === 'link';
     onDestroy(() => { alive = false; request++; });
+    onMount(() => { refreshF95(); });
     $: if ($collectionChoices[game.id] && $collectionChoices[game.id] !== cachedChoice) {
         cachedChoice = $collectionChoices[game.id];
         choices = cachedChoice.collection; choiceURL = parseUrl = cachedChoice.url; tab = 'link';
     }
     function cancelChoiceRequest() { request++; resolving = false; choosing = 0; }
-    function editLink() { cancelChoiceRequest(); choices = null; choiceError = ''; }
+    function editLink() { cancelChoiceRequest(); choices = null; choiceError = ''; f95Retry = false; }
 
     export async function reselect(url, err = '') {
         cancelChoiceRequest(); tab = 'link'; parseUrl = releaseURL(url);
@@ -45,7 +46,7 @@
         if (current(ticket)) { await tick(); if (current(ticket)) document.querySelector('[data-collection-results]')?.scrollIntoView({ block: 'center' }); }
     }
     export async function submitLink(url) {
-        parseUrl = url; tab = 'link'; await parse();
+        parseUrl = url; tab = 'link'; await submit();
     }
     async function resolveLink(url, refresh, forceChoice = false, err = '') {
         const ticket = ++request;
@@ -96,6 +97,24 @@
     $: if (game && game.id !== lastId) { lastId = game.id; parseUrl = ''; tab = prominent || $searchResults[game.id] ? 'name' : 'link'; }
 
     $: activeSources = (game.sources || []).filter(s => s.url);
+    $: f95URL = threadURL(parseUrl);
+    $: signInToImport = f95URL && f95Status === 'guest';
+    $: showF95 = f95Status && (f95URL || (!parseUrl.trim() && activeSources.some(s => s.source === 'F95zone')));
+
+    function threadURL(raw) {
+        try {
+            const u = new URL(searchInputURL(raw) || raw.trim());
+            return !u.username && !u.password && ['f95zone.to', 'www.f95zone.to'].includes(u.host) &&
+                /^\/threads\/(?:[^/]+\.)?\d+(?:\/|$)/.test(u.pathname) ? u.href : '';
+        } catch (_) { return ''; }
+    }
+
+    async function refreshF95() {
+        try {
+            const status = await GetF95SessionStatus();
+            if (alive) f95Status = status;
+        } catch (_) { /* Guest import is available even if the browser status is unavailable. */ }
+    }
 
     function switchTab(next) {
         if (next === tab) return;
@@ -110,29 +129,50 @@
     async function parseSearchLink(url) {
         parseUrl = url;
         tab = 'link';
+        await submit();
+    }
+
+    async function submit() {
+        const url = threadURL(parseUrl);
+        if (url && f95Status === 'guest') {
+            await changeF95Session(false, url);
+            return;
+        }
         await parse();
     }
 
     async function parse() {
-        if (!parseUrl.trim() || parsing || importing || resolving || choosing) return;
+        if (!parseUrl.trim() || parsing || f95Busy || resolving || choosing) return;
         const url = searchInputURL(parseUrl) || parseUrl.trim();
         if (isPornolab(url)) { await resolveLink(url, true); return; }
         const ticket = ++request;
-        if (await onParse(url) && current(ticket)) parseUrl = '';
+        const ok = await onParse(url);
+        if (!current(ticket)) return;
+        if (threadURL(url)) {
+            await refreshF95();
+            if (!current(ticket)) return;
+            f95Retry = !ok && f95Status === 'connected';
+        }
+        if (ok) parseUrl = '';
     }
 
-    async function importF95() {
-        if (importing || parsing || resolving || choosing) return;
-        importing = true;
+    async function changeF95Session(signOut = false, url = f95URL) {
+        if (f95Busy || parsing || resolving || choosing) return;
+        const ticket = ++request;
+        f95Busy = true;
+        let signedIn = false;
         try {
-            if (await ImportF95Metadata(game.id, tr('meta.import_f95')) && alive) {
-                await onReload();
-                if (alive) showToast(tr('toast.meta_loaded'), 'success');
-            }
+            if (signOut) await SignOutF95();
+            else signedIn = await SignInF95(`F95zone · ${tr('meta.f95_sign_in')}`);
+            await refreshF95();
         } catch (err) {
             if (alive) showToast(tr('toast.meta_fail', { err }), 'error');
         } finally {
-            importing = false;
+            f95Busy = false;
+        }
+        if (signedIn && current(ticket)) {
+            f95Retry = false;
+            if (url && threadURL(parseUrl) === url) await parse();
         }
     }
 
@@ -211,16 +251,39 @@
     <div class:hidden={tab !== 'link'}>
     <div class="flex gap-3">
         <input data-find-link type="text" bind:value={parseUrl} on:input={editLink} placeholder={$t("meta.url_ph")}
-               on:keydown={(e) => { if (e.key === 'Enter') parse(); }}
+               on:keydown={(e) => { if (e.key === 'Enter') submit(); }}
                class="flex-1 min-w-0 bg-slate-950 border border-white/10 text-white rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 transition-all"/>
-        <button data-find-parse on:click={parse} disabled={parsing || importing || resolving || !!choosing || !parseUrl} class="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {parsing || resolving ? $t('meta.downloading') : prominent ? $t('meta.get_info') : $t('meta.update')}
+        <button data-find-parse data-f95-sign-in={signInToImport ? '' : undefined} on:click={submit}
+                disabled={parsing || f95Busy || resolving || !!choosing || !parseUrl} class="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            {parsing || resolving ? $t('meta.downloading') : signInToImport ? $t('meta.f95_sign_in_import') : prominent ? $t('meta.get_info') : $t('meta.update')}
         </button>
     </div>
-    <button data-import-f95 on:click={importF95} disabled={importing || parsing || resolving || !!choosing}
-            class="mt-3 text-sm text-slate-400 hover:text-white disabled:opacity-50">
-        {importing ? $t('meta.downloading') : $t('meta.import_f95')}
-    </button>
+    {#if showF95}
+        <div data-f95-session class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-white/10 bg-white/[.025] px-3 py-2.5">
+            <Icon name={f95Status === 'connected' ? 'check' : 'lock'} size={16}
+                  class={f95Status === 'connected' ? 'text-emerald-400' : 'text-indigo-300'}/>
+            <div class="flex-1 min-w-[10rem]">
+                <div class="text-sm text-slate-200 font-medium">
+                    {f95Status === 'connected' ? $t('meta.f95_connected') : 'F95zone'}
+                </div>
+                {#if f95Busy}
+                    <div class="text-xs text-slate-400" aria-live="polite">{$t('meta.f95_waiting')}</div>
+                {:else if f95Status === 'guest'}
+                    <div class="text-xs text-slate-400">{$t('meta.f95_help')}</div>
+                {/if}
+            </div>
+            {#if (f95Status === 'guest' && !signInToImport) || f95Retry}
+                <button data-f95-sign-in on:click={() => changeF95Session()} disabled={f95Busy || parsing || resolving || !!choosing}
+                        class="px-3 py-1.5 rounded-md bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30 text-sm font-medium disabled:opacity-50">
+                    {f95Retry ? $t('meta.f95_reconnect') : $t('meta.f95_sign_in')}
+                </button>
+            {/if}
+            {#if f95Status === 'connected'}
+                <button data-f95-sign-out on:click={() => changeF95Session(true)} disabled={f95Busy || parsing || resolving || !!choosing}
+                        class="text-sm text-slate-400 hover:text-white disabled:opacity-50 px-2 py-1.5">{$t('meta.f95_sign_out')}</button>
+            {/if}
+        </div>
+    {/if}
     {#if choiceError}<p data-collection-error role="alert" class="text-sm text-rose-300 mt-3">{$t('toast.error', { err: choiceError })}</p>{/if}
     {#if resolving}<p data-collection-loading class="text-sm text-slate-400 mt-4" aria-live="polite">{$t('meta.downloading')}</p>
     {:else if choices}<CollectionChoices candidates={choices.candidates || []} {choosing} onChoose={choose}/>{/if}

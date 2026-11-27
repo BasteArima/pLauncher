@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"game-launcher/internal/apperr"
 	"game-launcher/internal/models"
 
 	"github.com/PuerkitoBio/goquery"
@@ -68,6 +69,27 @@ func (p *F95Parser) Parse(ctx context.Context, pageURL string, saveDir string) (
 
 	screenshotURLs = slices.DeleteFunc(screenshotURLs, func(shot string) bool { return shot == coverURL })
 	downloadInto(ctx, p.client, game, coverURL, screenshotURLs, saveDir, pageURL)
+	return game, nil
+}
+
+// ParseAuthenticated parses the first post read by the local F95zone session.
+// Media URLs are fetched without sending the browser's session data.
+func (p *F95Parser) ParseAuthenticated(ctx context.Context, pageURL, page, saveDir string) (*models.Game, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(page))
+	if err != nil {
+		return nil, readErr(err)
+	}
+	game, cover, shots := f95Document(doc, pageURL)
+	if game.Title == "" || doc.Find("article.message-body div.bbWrapper").Length() == 0 {
+		return nil, readErr(fmt.Errorf("F95zone first post is missing"))
+	}
+	downloadInto(ctx, p.client, game, cover, shots, saveDir, pageURL)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if (cover != "" && game.CoverPath == "") || (len(shots) > 0 && len(game.Images) == 0) {
+		return nil, apperr.New("parse.f95_media", nil, "F95zone attachments could not be downloaded")
+	}
 	return game, nil
 }
 

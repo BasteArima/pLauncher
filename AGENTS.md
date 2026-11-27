@@ -222,10 +222,11 @@ model structs run `wails generate module` (regenerates the JS/TS bindings).
   `.sp-body[title]` / `.sp-title` support, not just the JavaScript-created `.sp-head`.
 - pornolab pages are **windows-1251** (decoded via `charmap`). Image real URLs are in the `title` attr
   of `var.postImg` (the `src` is localized when the page is saved).
-- **F95zone hides first-post attachments from guests** ("Log in or register to see attachments"), so images come
-  from the public Latest Updates JSON (`f95_latest.go`: `latest_data.php`, matched by thread ID; search works by a
-  single word only, `preview.` → `attachments.` gives full size). No login is needed or stored. Attachments are
-  served as AVIF whatever the URL extension: `fixImageExt` renames downloads to the real format.
+- **F95zone hides first-post attachments from guests** ("Log in or register to see attachments"). Latest Updates
+  (`f95_latest.go`) can supply guest images when accessible, but it can require login. On Windows, the metadata panel
+  supports optional F95zone sign-in through the isolated `internal/f95session` WebView2 profile. The app reads the
+  logged-in first post with that session and downloads images through the normal parser. Attachment URLs can have
+  a different extension from the actual format, which `fixImageExt` detects.
 - **Steam** uses the official `store.steampowered.com/api/appdetails` JSON API (not scraping); cover =
   `library_600x900.jpg`.
 - Saved samples may be in `C:/Users/user/Downloads/`; the old pornolab1–6 files no longer exist.

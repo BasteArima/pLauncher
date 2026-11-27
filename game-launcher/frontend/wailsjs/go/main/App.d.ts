@@ -67,6 +67,8 @@ export function GetDefaultDataDir():Promise<string>;
 
 export function GetDocumentsDataDir():Promise<string>;
 
+export function GetF95SessionStatus():Promise<string>;
+
 export function GetGameSessions(arg1:string,arg2:Array<string>,arg3:string):Promise<models.GameSessions>;
 
 export function GetGames():Promise<Array<models.Game>>;
@@ -98,8 +100,6 @@ export function GetSessionRevision():Promise<any>;
 export function GetSupportedSources():Promise<Array<parser.Source>>;
 
 export function IgnoreGames(arg1:Array<string>):Promise<number>;
-
-export function ImportF95Metadata(arg1:string,arg2:string):Promise<boolean>;
 
 export function ImportLibrary(arg1:string):Promise<number>;
 
@@ -182,6 +182,10 @@ export function SelectScreenshots():Promise<Array<string>>;
 export function SetFavorites(arg1:Array<string>,arg2:boolean):Promise<number>;
 
 export function SetPin(arg1:string,arg2:string):Promise<void>;
+
+export function SignInF95(arg1:string):Promise<boolean>;
+
+export function SignOutF95():Promise<void>;
 
 export function StartLauncherDownload():Promise<void>;
 

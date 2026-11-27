@@ -67,6 +67,12 @@ func (a *App) PreviewGameInfo(url string) (*models.Game, error) {
 		return nil, err
 	}
 	ctx := a.ctx
+	useF95Session := a.usesF95Session(url)
+	if useF95Session {
+		var cancel context.CancelFunc
+		ctx, cancel = a.f95.Context(ctx)
+		defer cancel()
+	}
 	if parser.SourceName(url) == "Pornolab" {
 		if a.collectionPrivate() {
 			return nil, nil
@@ -76,7 +82,7 @@ func (a *App) PreviewGameInfo(url string) (*models.Game, error) {
 		defer cancel()
 		ctx = parser.WithPornolab(ctx, parser.PornolabOptions{Cache: &a.pornolab})
 	}
-	g, err := p.Parse(parser.WithPreviewImages(ctx), url, "")
+	g, err := a.parseGameInfo(parser.WithPreviewImages(ctx), p, url, "", useF95Session)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

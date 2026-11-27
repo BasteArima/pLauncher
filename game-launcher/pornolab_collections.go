@@ -30,6 +30,7 @@ func (a *App) collectionPrivate() bool {
 	return a.priv.locked || a.priv.panicHidden
 }
 func (a *App) clearCollectionState() {
+	a.f95.Cancel()
 	a.collectionMu.Lock()
 	defer a.collectionMu.Unlock()
 	a.pornolab.Clear()

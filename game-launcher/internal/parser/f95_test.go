@@ -176,40 +176,39 @@ func TestF95PublicImages(t *testing.T) {
 	}
 }
 
-func TestParseSavedF95(t *testing.T) {
-	const page = `<html><head>
-		<link rel="canonical" href="https://f95zone.to/threads/fictional-game.42/">
+func TestAuthenticatedF95DownloadsFirstPost(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "latest") || !strings.HasPrefix(r.URL.Path, "/media/") {
+			t.Errorf("unexpected request: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/avif")
+		w.Write(avifBytes)
+	}))
+	defer srv.Close()
+	page := fmt.Sprintf(`<html><head>
 		<meta property="og:image" content="https://f95zone.to/assets/images/logo.png">
 	</head><body>
 		<h1 class="p-title-value">Fictional Game [v1.0] [Studio]</h1>
 		<article class="message-body"><div class="bbWrapper">
-			<div><img class="bbImage lazyload" data-src="https://attachments.f95zone.to/2026/07/1_cover.png">
+			<div><img class="bbImage lazyload" data-src="%[1]s/media/1_cover.png">
 			<b>Overview</b>:<br>A short description.</div>
 			<br><b>Thread Updated</b>: 2026-11-27
-			<a href="https://attachments.f95zone.to/2026/07/2_shot.png">
-				<img class="bbImage lazyload" data-src="https://attachments.f95zone.to/2026/07/thumb/2_shot.png">
+			<a href="%[1]s/media/2_shot.png">
+				<img class="bbImage lazyload" data-src="%[1]s/media/thumb/2_shot.png">
 			</a>
-			<img class="bbImage" src="https://example.org/external.png">
 		</div></article>
-	</body></html>`
-	path := filepath.Join(t.TempDir(), "thread.html")
-	if err := os.WriteFile(path, []byte(page), 0600); err != nil {
-		t.Fatal(err)
-	}
-	g, source, err := ParseSavedF95(context.Background(), path, "")
+		<article class="message-body"><img class="bbImage" src="%[1]s/reply.png"></article>
+	</body></html>`, srv.URL)
+	p := &F95Parser{client: srv.Client()}
+	g, err := p.ParseAuthenticated(context.Background(), srv.URL+"/threads/fictional-game.42/", page, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source != "https://f95zone.to/threads/fictional-game.42/" || g.Title != "Fictional Game" ||
-		g.Description != "A short description." || g.CoverPath != "https://attachments.f95zone.to/2026/07/1_cover.png" ||
-		!slices.Equal(g.Images, []string{"https://attachments.f95zone.to/2026/07/2_shot.png"}) {
-		t.Fatalf("source=%q, game=%+v", source, g)
-	}
-	if err := os.WriteFile(path, []byte(strings.Replace(page, "https://f95zone.to/threads/", "https://example.org/threads/", 1)), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := ParseSavedF95(context.Background(), path, ""); err == nil {
-		t.Fatal("non-F95 canonical URL accepted")
+	if g.Title != "Fictional Game" || g.Description != "A short description." || filepath.Base(g.CoverPath) != "cover_0.avif" ||
+		len(g.Images) != 1 || filepath.Base(g.Images[0]) != "shot_0.avif" {
+		t.Fatalf("game=%+v", g)
 	}
 }
 

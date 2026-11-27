@@ -190,10 +190,13 @@ Issues and pull requests are welcome. The most useful contributions:
 
 ## Privacy policy
 
-pLauncher doesn't collect, store or send any personal data, and it has no telemetry. Your library, covers,
-screenshots and settings stay in the data folder you choose. The app connects to the internet only:
+pLauncher has no telemetry. Your library, covers, screenshots and settings stay in the data folder you
+choose. The app connects to the internet only:
 
 - to fetch the game pages you paste into it, with their cover and screenshots;
+- when you sign in to F95zone on Windows, the forum opens in a separate WebView2 window.
+  The session stays in a local browser profile outside the library and its backups. Use **Sign out**
+  in the F95zone metadata panel to clear its cookies. You enter your password directly on F95zone.
 - when you search for a game by name: the name goes to the search of the sites you selected (F95zone, Steam,
   VNDB), and the match you open is fetched for a preview;
 - to check those pages for new versions when you ask it to;

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"game-launcher/internal/apperr"
+	"game-launcher/internal/f95session"
 	"game-launcher/internal/parser"
 	"io"
 	"os"
@@ -35,6 +36,7 @@ type App struct {
 	priv            privacyState
 	live            bool // запущено внутри Wails (ctx из OnStartup) — можно слать события
 	pornolab        parser.PornolabCache
+	f95             f95session.Session
 	collectionMu    sync.Mutex
 	manualChoices   map[string]ManualGameChoice
 	smartSearch     smartSearchState
@@ -136,6 +138,7 @@ func (a *App) domReady(ctx context.Context) {
 
 // closeServices снимает глобальную горячую клавишу и закрывает БД.
 func (a *App) closeServices() {
+	a.f95.Cancel()
 	a.mu.Lock()
 	if a.sessionsStop != nil {
 		a.sessionsStop()
@@ -401,13 +404,23 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	}
 
 	isCollectionSource := parser.SourceName(url) == "Pornolab"
-	if isCollectionSource && a.collectionPrivate() {
+	useF95Session := a.usesF95Session(url)
+	if useF95Session {
+		var cancel context.CancelFunc
+		ctx, cancel = a.f95.Context(ctx)
+		defer cancel()
+	}
+	if (isCollectionSource || useF95Session) && a.collectionPrivate() {
 		return context.Canceled
 	}
-	// Collection downloads remain isolated until the library write succeeds.
+	// Isolate authenticated and collection downloads until the library write succeeds.
 	ownedMedia, metadataSaved := false, false
-	if isCollectionSource && saveDir == "" {
-		saveDir, err = os.MkdirTemp(filepath.Join(a.dataDir, "covers"), "collection-")
+	if (isCollectionSource || useF95Session) && saveDir == "" {
+		prefix := "collection-"
+		if useF95Session {
+			prefix = "f95-"
+		}
+		saveDir, err = os.MkdirTemp(filepath.Join(a.dataDir, "covers"), prefix)
 		if err != nil {
 			return apperr.New("app.library_save", nil, "couldn't save game info: %w", err)
 		}
@@ -440,9 +453,9 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 		}
 		ctx = parser.WithPornolab(ctx, opts)
 	}
-	parsedData, err := p.Parse(ctx, url, saveDir)
+	parsedData, err := a.parseGameInfo(ctx, p, url, saveDir, useF95Session)
 	// Не публикуем и не сохраняем результат, если приложение заблокировали во время запроса.
-	if a.isLocked() {
+	if a.isLocked() || (useF95Session && a.collectionPrivate()) {
 		return nil
 	}
 	if err != nil {
@@ -453,27 +466,6 @@ func (a *App) updateGameMetadataContext(ctx context.Context, gameID, url string,
 	if err != nil {
 		return err
 	}
-	a.applyParsedMetadata(targetGame, parsedData, url, folderVersion, isCollectionSource)
-
-	// Сохраняем обновленную игру обратно в БД.
-	if ctx.Err() != nil {
-		return nil
-	}
-	if isCollectionSource {
-		a.collectionMu.Lock()
-		defer a.collectionMu.Unlock()
-		if !a.pornolab.Valid(ctx) || a.collectionPrivate() {
-			return context.Canceled
-		}
-	}
-	if err := save(targetGame); err != nil {
-		return apperr.New("app.library_save", nil, "couldn't save game info: %w", err)
-	}
-	metadataSaved = true
-	return nil
-}
-
-func (a *App) applyParsedMetadata(targetGame, parsedData *models.Game, url string, folderVersion, isCollectionSource bool) {
 	// 4. Обновляем поля игры новыми данными
 	if parsedData.Title != "" {
 		targetGame.Title = parsedData.Title
@@ -525,6 +517,23 @@ func (a *App) applyParsedMetadata(targetGame, parsedData *models.Game, url strin
 	targetGame.UpdateVersion = ""
 	targetGame.UpdateSource = ""
 	targetGame.UpdateFoundAt = 0
+
+	// 6. Сохраняем обновленную игру обратно в БД
+	if ctx.Err() != nil {
+		return nil
+	}
+	if isCollectionSource || useF95Session {
+		a.collectionMu.Lock()
+		defer a.collectionMu.Unlock()
+		if ctx.Err() != nil || (isCollectionSource && !a.pornolab.Valid(ctx)) || a.collectionPrivate() {
+			return context.Canceled
+		}
+	}
+	if err := save(targetGame); err != nil {
+		return apperr.New("app.library_save", nil, "couldn't save game info: %w", err)
+	}
+	metadataSaved = true
+	return nil
 }
 
 // upsertSource добавляет/обновляет ссылку игры на площадку и базовую версию.
