@@ -173,6 +173,8 @@
     let showHotkeys = false;             // справка по горячим клавишам (F1)
     let searchInput;                     // поле поиска (Ctrl+F)
 
+    $: if (showSettings || showHotkeys || $updateModalOpen || pinPrompt) lightboxIndex = null;
+
     async function refreshPrivacy() {
         try {
             privacy = await GetPrivacy();
@@ -1361,10 +1363,6 @@
                 {/if}
             {/if}
 
-            {#if lightboxIndex !== null && gallery.length}
-                <Lightbox images={gallery} bind:index={lightboxIndex} onClose={() => lightboxIndex = null}/>
-            {/if}
-
             {#if needsSetup}
                 <SetupWizard {langs} onChangeLang={changeLang} onConfigured={onSetupConfigured} onFinish={onSetupFinish}/>
             {/if}
@@ -1426,5 +1424,9 @@
                 <ContextMenu x={ctx.x} y={ctx.y} items={ctx.items} width={ctx.width || 232} keyboard={!!ctx.keyboard} onClose={() => ctx = null}/>{/key}
             {/if}
         </main>
+
+        {#if lightboxIndex !== null && gallery.length}
+            <Lightbox images={gallery} bind:index={lightboxIndex} onClose={() => lightboxIndex = null}/>
+        {/if}
     </div>
 </div>

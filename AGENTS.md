@@ -93,7 +93,7 @@ The app is fully working. Done so far:
 - **i18n**: en/ru/es/pt(-BR)/de/fr/zh(-Hans)/uk/ja/pl/tr built-in + user languages from `data/languages/*.json` (README + `_example.json`
   auto-dropped there); language picker on first run and in settings. User-facing backend errors carry a code (`internal/apperr`), see
   Frontend conventions.
-- **UX details**: lightbox is a full-window `fixed` overlay (Esc/arrows, mouse back/forward); confirm
+- **UX details**: the lightbox fills the content area below the titlebar (Esc/arrows, mouse back/forward); confirm
   dialog accepts Enter **and** Space; right-click on any text input gives a custom cut/copy/paste/select-all
   menu (native context menu stays disabled elsewhere). Esc closes the top layer (menu → modal → editor → game).
 - **Relink moved games** (`relink.go`): `Game.FolderMissing` is computed on read (not stored). Missing games
