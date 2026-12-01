@@ -4,7 +4,7 @@
     // (приватность, горячие клавиши, настройки; видны на любом экране) и управление окном.
     // Сканирование и добавление игр — в боковой панели.
     import { t } from '../i18n.js';
-    import { discreet } from '../lib/privacy.js';
+    import { discreet, toggleDiscreet } from '../lib/privacy.js';
     import { hotkeys, hkLabel, withHotkey } from '../lib/hotkeys.js';
     import { updateInfo, download, updateModalOpen } from '../lib/update.js';
     import { WindowMinimise, WindowToggleMaximise, Quit } from '../../wailsjs/runtime/runtime';
@@ -77,7 +77,7 @@
                     {/if}
                 </button>
             {/if}
-            <button on:click={() => discreet.update(v => !v)} on:dblclick|stopPropagation
+            <button on:click={toggleDiscreet} on:dblclick|stopPropagation
                     title={$discreet ? withHotkey($t('app.discreet_show'), $hotkeys, 'discreet') : withHotkey($t('app.discreet_hide'), $hotkeys, 'discreet')}
                     class="{quickBtn} {$discreet ? 'bg-indigo-500/25 text-indigo-200 ring-1 ring-inset ring-indigo-400/40' : 'text-slate-400 hover:bg-white/10 hover:text-white'}">
                 {#if $discreet}

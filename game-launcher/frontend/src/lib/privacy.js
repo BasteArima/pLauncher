@@ -2,9 +2,19 @@
 // который временно размывает всё. Компоненты берут класс через blurCls($coverBlur, kind).
 import { writable, derived } from 'svelte/store';
 import { tr, localizeError } from '../i18n.js';
+import { lsGet, lsSet } from './util.js';
 
 export const blurMode = writable('none');   // none | hover | always — из настроек приватности
-export const discreet = writable(false);    // дискретный режим (перекрывает blurMode)
+const discreetKey = 'plauncher_discreet';
+export const discreet = writable(lsGet(discreetKey) === '1');
+
+// Запоминаем только ручной выбор. Паника и настройка запуска действуют отдельно.
+export function toggleDiscreet() {
+    discreet.update(current => {
+        lsSet(discreetKey, current ? '0' : '1');
+        return !current;
+    });
+}
 
 export const coverBlur = derived([blurMode, discreet], ([m, d]) => (d ? 'always' : m));
 

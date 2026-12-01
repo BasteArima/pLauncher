@@ -44,7 +44,7 @@
     import { gameMedia, sortGames, lsGet, lsSet, lsJSON } from './lib/util.js';
     import { loadShelves, buildShelf, renderShelves, buildCol } from './lib/shelves.js';
     import { isEditableTarget, inputCtxItems } from './lib/inputMenu.js';
-    import { discreet, blurMode } from './lib/privacy.js';
+    import { discreet, toggleDiscreet, blurMode } from './lib/privacy.js';
     import { comboFromEvent, hotkeyIs, hotkeys, hkLabel } from './lib/hotkeys.js';
     import { showHero, homeView, ctxGameId, selection, selecting, clearSelection, selectAllVisible, focusNeighbor, stepCardSize, setCardSize, CARD_DEFAULT } from './lib/view.js';
     import { initUpdater, updateModalOpen } from './lib/update.js';
@@ -1028,7 +1028,7 @@
         // Дискретный режим (Boss key, Ctrl+H): мгновенно скрыть обложки и названия
         if (is('discreet')) {
             e.preventDefault();
-            discreet.update(v => !v);
+            toggleDiscreet();
             return;
         }
         if (isConfirmOpen() || lightboxIndex !== null) return;

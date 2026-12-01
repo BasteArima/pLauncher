@@ -78,6 +78,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     check('card title readable when off', await hidden('[data-game-id] h3'), false);
     await key('h', 'KeyH', CTRL); await delay(80);
     check('Ctrl+H enables discreet mode', await discreetOn());
+    await load('home&keep=1&slowBoot=1');
+    check('restart restores discreet mode before games arrive', await discreetOn());
+    await evaluate('window.__releaseBoot()');
+    await wait(visible('[data-game-id]'));
+    check('card cover starts blurred', await evaluate('document.querySelector("[data-game-id] img").classList.contains("blur-2xl")'));
     check('card title hidden', await hidden('[data-game-id] h3'));
     check('card version hidden', await hidden('[data-game-id] h3 + div .spoiler'));
     check('sidebar game title hidden', await hidden('aside .spoiler.truncate'));
@@ -86,8 +91,10 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await click('[data-game-id]'); await wait(visible('main h1'));
     check('game page title hidden', await hidden('main h1 .spoiler'));
     await key('Escape'); await delay(80);
-    await key('h', 'KeyH', CTRL); await delay(80);
-    check('Ctrl+H disables discreet mode', await discreetOn(), false);
+    await click('button[title^="Show covers and titles"]');
+    await load('home&keep=1');
+    await wait(visible('[data-game-id]'));
+    check('restart remembers turning discreet mode off in the titlebar', await discreetOn(), false);
     check('card title readable again', await hidden('[data-game-id] h3'), false);
 
     // --- Переназначение в настройках ---
